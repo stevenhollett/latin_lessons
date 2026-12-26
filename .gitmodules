@@ -1,0 +1,4 @@
+[submodule ".agents-rules"]
+	path = .agents-rules
+	url = git@github.com:stevenhollett/agents.git
+	branch = main
