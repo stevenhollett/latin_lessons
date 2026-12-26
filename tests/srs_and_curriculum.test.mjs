@@ -1,0 +1,94 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { buildLessonSession, LESSONS } from "../common/curriculum.js";
+import { getEntryById } from "../common/lexicon.js";
+import {
+  CONJUGATION_PARADIGMS,
+  DECLENSION_PARADIGMS,
+  generateEndingDrill,
+} from "../common/paradigms.js";
+import {
+  createInitialSrsDeck,
+  getDeckStats,
+  getDueCards,
+  reviewCard,
+  seedLessonCards,
+} from "../common/srs.js";
+import { STORIES } from "../common/stories.js";
+
+test("all 8 lessons and 6 stories are complete with valid vocabulary references", () => {
+  assert.equal(LESSONS.length, 8);
+  assert.equal(STORIES.length, 6);
+
+  for (const lesson of LESSONS) {
+    assert.ok(lesson.exercises.length >= 5, `Lesson ${lesson.number} needs >= 5 exercises`);
+    for (const vocabId of lesson.vocabIds) {
+      assert.ok(getEntryById(vocabId), `Missing lexicon entry '${vocabId}' in Lesson ${lesson.number}`);
+    }
+  }
+
+  for (const story of STORIES) {
+    assert.ok(story.lines.length >= 4);
+    assert.ok(story.question.options.includes(story.question.answer));
+  }
+});
+
+test("SRS scheduling progresses correctly across again, hard, good, and easy grades", () => {
+  const now = 1_700_000_000_000;
+  const deck = createInitialSrsDeck();
+  seedLessonCards(deck, LESSONS[0], getEntryById, now);
+
+  const initialStats = getDeckStats(deck, now);
+  assert.equal(initialStats.total, LESSONS[0].vocabIds.length);
+  assert.equal(initialStats.due, LESSONS[0].vocabIds.length);
+
+  const firstCard = getDueCards(deck, now)[0];
+
+  const againCard = reviewCard(firstCard, "again", now);
+  assert.equal(againCard.repetitions, 0);
+  assert.equal(againCard.lapses, 1);
+  assert.equal(againCard.nextLabel, "1 min");
+  assert.ok(againCard.ease < firstCard.ease);
+
+  const hardCard = reviewCard(firstCard, "hard", now);
+  assert.equal(hardCard.nextLabel, "10 min");
+  assert.ok(hardCard.ease < firstCard.ease);
+
+  const good1 = reviewCard(firstCard, "good", now);
+  assert.equal(good1.intervalDays, 1);
+  const good2 = reviewCard(good1, "good", now);
+  assert.equal(good2.intervalDays, 3);
+  const good3 = reviewCard(good2, "good", now);
+  assert.ok(good3.intervalDays > 3);
+
+  const easyCard = reviewCard(firstCard, "easy", now);
+  assert.equal(easyCard.intervalDays, 4);
+  assert.ok(easyCard.ease > firstCard.ease);
+});
+
+test("buildLessonSession weaves Spiral Review into Lessons 2 through 8", () => {
+  const now = 1_700_000_000_000;
+  const deck = createInitialSrsDeck();
+  seedLessonCards(deck, LESSONS[0], getEntryById, now);
+
+  const s1 = buildLessonSession(1, deck, now);
+  assert.equal(s1.reviewCount, 0);
+
+  for (let n = 2; n <= 8; n += 1) {
+    const session = buildLessonSession(n, deck, now);
+    assert.ok(session.reviewCount >= 1, `Lesson ${n} should weave in Spiral Review`);
+    assert.ok(session.exercises.some((e) => e.isReview));
+  }
+});
+
+test("declension/conjugation paradigms and ending drills produce valid choices", () => {
+  assert.equal(DECLENSION_PARADIGMS.length, 7);
+  assert.equal(CONJUGATION_PARADIGMS.length, 5);
+
+  const drill = generateEndingDrill({ mode: "all", count: 6, rng: () => 0.42 });
+  assert.equal(drill.length, 6);
+  for (const q of drill) {
+    assert.equal(q.options.length, 4);
+    assert.ok(q.options.includes(q.answer));
+  }
+});

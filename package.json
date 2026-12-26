@@ -1,0 +1,12 @@
+{
+  "name": "latin_lessons",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Interactive web application for learning Classical and Ecclesiastical Latin from scratch.",
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "start": "node scripts/serve.mjs",
+    "test": "node scripts/build.mjs && node --test tests/phonetics.test.mjs tests/lexicon.test.mjs tests/srs_and_curriculum.test.mjs tests/web_bundle.test.mjs"
+  }
+}

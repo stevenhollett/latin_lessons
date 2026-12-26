@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <script>try{document.querySelector('meta[name="color-scheme"]').content=localStorage.getItem("latin_color_scheme")??"light dark";}catch{}</script>
+  <title>Lingua Latīna — Learn Latin from Scratch</title>
+  <link rel="stylesheet" href="./styles/main.css">
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="header-inner">
+      <div class="brand-group">
+        <span class="brand-mark" aria-hidden="true">SPQR</span>
+        <span class="brand-title">Lingua Latīna</span>
+      </div>
+
+      <nav class="primary-nav" aria-label="Primary">
+        <button type="button" class="nav-btn" data-view="learn" aria-current="page">Learn</button>
+        <button type="button" class="nav-btn" data-view="review">
+          Review <span id="nav-due-badge" class="badge" hidden>0</span>
+        </button>
+        <button type="button" class="nav-btn" data-view="stories">Stories</button>
+        <button type="button" class="nav-btn" data-view="translate">Translate</button>
+        <button type="button" class="nav-btn" data-view="grammar">Grammar</button>
+      </nav>
+
+      <div class="header-controls">
+        <button type="button" id="tradition-toggle" class="pill-btn" title="Toggle Classical vs. Ecclesiastical pronunciation" aria-label="Pronunciation mode: Classical">
+          <span class="pill-label" id="tradition-label">Classical</span>
+        </button>
+        <button type="button" id="macron-toggle" class="pill-btn" title="Toggle long-vowel macrons" aria-pressed="true">
+          <span id="macron-label">Ā Macrons</span>
+        </button>
+        <button type="button" id="settings-btn" class="pill-btn icon-pill" aria-label="Open settings">
+          <span aria-hidden="true">⚙</span> <span class="hide-narrow">Settings</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main-content" class="main-container" tabindex="-1">
+    <div class="tip-strip" role="note">
+      <span class="tip-icon" aria-hidden="true">🔊</span>
+      <span>Click <strong>any Latin word</strong> anywhere in lessons, stories, flashcards, or tables to hear it and inspect its grammar.</span>
+    </div>
+
+    <div id="view-root" class="view-root"></div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <span class="footer-meta">Lingua Latīna <span id="app-version">v__APP_VERSION__</span> · Offline-first Latin Trainer</span>
+      <div class="footer-links">
+        <button type="button" class="link-btn" id="footer-settings-btn">Audio &amp; AI Settings</button>
+        <a href="https://github.com/stevenhollett/latin_lessons/issues" target="_blank" rel="noopener noreferrer">Report Bug</a>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Non-modal click-to-pronounce Word Inspector Popover -->
+  <aside id="word-inspector" class="word-inspector" popover="auto" aria-labelledby="inspector-heading">
+    <div class="inspector-header">
+      <div>
+        <h2 id="inspector-heading" class="inspector-word" lang="la">salvē</h2>
+        <div id="inspector-syllables" class="inspector-syllables" aria-label="Syllables and stress"></div>
+      </div>
+      <button type="button" id="inspector-close" class="close-btn" aria-label="Close word inspector">×</button>
+    </div>
+
+    <div class="inspector-tradition-row">
+      <div class="segmented" role="group" aria-label="Pronunciation tradition">
+        <button type="button" id="insp-classical-btn" class="seg-btn" aria-pressed="true">Classical</button>
+        <button type="button" id="insp-ecclesiastical-btn" class="seg-btn" aria-pressed="false">Ecclesiastical</button>
+      </div>
+      <div class="audio-actions">
+        <button type="button" id="inspector-listen" class="btn btn-primary btn-sm">
+          <span aria-hidden="true">🔊</span> Listen
+        </button>
+        <button type="button" id="inspector-slow" class="btn btn-secondary btn-sm">
+          <span aria-hidden="true">🐢</span> Slow
+        </button>
+      </div>
+    </div>
+
+    <dl class="inspector-phonetics">
+      <div>
+        <dt>IPA</dt>
+        <dd id="inspector-ipa" class="mono"></dd>
+      </div>
+      <div>
+        <dt>Sound Guide</dt>
+        <dd id="inspector-guide"></dd>
+      </div>
+    </dl>
+
+    <div id="inspector-details" class="inspector-details">
+      <div class="inspector-meta">
+        <span id="inspector-pos" class="tag"></span>
+        <span id="inspector-citation" class="citation" lang="la"></span>
+      </div>
+      <p id="inspector-enclitic" class="enclitic-note" hidden></p>
+      <p id="inspector-meanings" class="inspector-meanings"></p>
+      <div id="inspector-morph-wrap" hidden>
+        <h3 class="inspector-subhead">Form Breakdown</h3>
+        <ul id="inspector-morph" class="morph-list"></ul>
+      </div>
+      <div id="inspector-deriv-wrap" hidden>
+        <h3 class="inspector-subhead">English Derivatives</h3>
+        <div id="inspector-derivs" class="chip-row"></div>
+      </div>
+      <div id="inspector-example-wrap" hidden>
+        <h3 class="inspector-subhead">Example</h3>
+        <p id="inspector-example" class="inspector-example" lang="la"></p>
+      </div>
+    </div>
+
+    <div class="inspector-footer">
+      <span id="inspector-audio-note" class="audio-note"></span>
+      <button type="button" id="inspector-srs-btn" class="btn btn-secondary btn-sm" hidden>Add to Review Deck</button>
+    </div>
+  </aside>
+
+  <!-- Modal Settings Dialog -->
+  <dialog id="settings-dialog" class="settings-dialog" closedby="any" aria-labelledby="settings-title">
+    <form method="dialog" id="settings-form" class="settings-form">
+      <div class="dialog-header">
+        <h1 id="settings-title">Settings</h1>
+        <button type="submit" value="close" class="close-btn" aria-label="Close settings">×</button>
+      </div>
+
+      <fieldset class="settings-group">
+        <legend>Pronunciation Tradition</legend>
+        <label class="radio-option">
+          <input type="radio" name="tradition" value="classical">
+          <span><strong>Classical Restored</strong> — 1st-century Rome (hard C/G, V = W, AE = eye)</span>
+        </label>
+        <label class="radio-option">
+          <input type="radio" name="tradition" value="ecclesiastical">
+          <span><strong>Ecclesiastical</strong> — Italianate liturgical Latin (soft C/G, V = V, AE = eh)</span>
+        </label>
+      </fieldset>
+
+      <fieldset class="settings-group">
+        <legend>Display &amp; Reading</legend>
+        <label class="check-option">
+          <input type="checkbox" id="setting-macrons" name="macrons">
+          <span>Show long-vowel macrons (ā, ē, ī, ō, ū)</span>
+        </label>
+      </fieldset>
+
+      <fieldset class="settings-group">
+        <legend>Appearance</legend>
+        <div class="theme-radios">
+          <label class="radio-option">
+            <input type="radio" name="color-scheme" value="system">
+            <span id="system-scheme-label">System default</span>
+          </label>
+          <label class="radio-option">
+            <input type="radio" name="color-scheme" value="light">
+            <span>Light</span>
+          </label>
+          <label class="radio-option">
+            <input type="radio" name="color-scheme" value="dark">
+            <span>Dark</span>
+          </label>
+        </div>
+      </fieldset>
+
+      <fieldset class="settings-group">
+        <legend>Audio Check</legend>
+        <div class="inline-actions">
+          <button type="button" id="test-audio-btn" class="btn btn-secondary btn-sm">Test Pronunciation (“Salvē, Rōma!”)</button>
+          <span id="test-audio-status" class="muted-small"></span>
+        </div>
+      </fieldset>
+
+      <fieldset class="settings-group">
+        <legend>Optional AI Translation (Gemini API)</legend>
+        <p class="muted-small">
+          Offline translation works out of the box with 230+ core lemmas. For arbitrary words or phrases,
+          you may enter your own Gemini API key. It is stored only in this browser's <code>localStorage</code>
+          and sent directly to <code>generativelanguage.googleapis.com</code>.
+        </p>
+        <label class="field-label" for="gemini-key-input">Gemini API Key</label>
+        <div class="key-row">
+          <input type="password" id="gemini-key-input" autocomplete="off" placeholder="AIza...">
+          <button type="button" id="clear-gemini-key-btn" class="btn btn-secondary btn-sm">Clear Key</button>
+        </div>
+      </fieldset>
+
+      <div class="dialog-actions">
+        <button type="submit" value="cancel" class="btn btn-secondary">Cancel</button>
+        <button type="button" id="save-settings-btn" class="btn btn-primary" autofocus>Save Settings</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Non-blocking toast & update banner region -->
+  <div id="toast-region" class="toast-region" aria-live="polite"></div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>

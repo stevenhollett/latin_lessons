@@ -1,0 +1,1716 @@
+/**
+ * Lingua Latīna — Web Application Controller (Vanilla ES Modules).
+ * Connects platform-agnostic modules from common/ to browser DOM, audio, storage, and optional Gemini AI.
+ */
+
+import {
+  formatLatin,
+  pronounceLatin,
+  tokenizeLatinPassage,
+} from "../../../common/phonetics.js";
+import {
+  analyzeLatinWord,
+  getEntryById,
+  translateWord,
+} from "../../../common/lexicon.js";
+import {
+  CASE_NOTES,
+  CONJUGATION_PARADIGMS,
+  DECLENSION_PARADIGMS,
+  generateEndingDrill,
+} from "../../../common/paradigms.js";
+import {
+  ensureWordCard,
+  getDeckStats,
+  getDueCards,
+  previewGrades,
+  reviewCard,
+  seedLessonCards,
+} from "../../../common/srs.js";
+import {
+  buildLessonSession,
+  LESSONS,
+} from "../../../common/curriculum.js";
+import { STORIES } from "../../../common/stories.js";
+
+import {
+  applyColorScheme,
+  getGeminiApiKey,
+  getStoredColorScheme,
+  loadState,
+  recordActivityStreak,
+  saveState,
+  setGeminiApiKey,
+} from "./storage.js";
+import { speakLatinWord } from "./audio.js";
+import { initVersionChecker, showToast } from "./notifications.js";
+import { translateWithGemini } from "./gemini.js";
+
+const APP_VERSION = "__APP_VERSION__";
+
+const state = loadState();
+let activeView = "learn";
+let activeLessonSession = null;
+let lessonPhase = "list"; // "list" | "overview" | "quiz" | "complete"
+let lessonQuizIndex = 0;
+let lessonCorrectCount = 0;
+let lessonAnswered = false;
+let lessonSelectedTokens = [];
+let activeStoryId = null;
+let storyShowAllEnglish = false;
+let storyRevealedLines = new Set();
+let storyQuizChoice = null;
+let reviewQueue = [];
+let reviewRevealed = false;
+let reviewDoneCount = 0;
+let lastTranslateQuery = "";
+let lastTranslateResult = null;
+let lastAiResult = null;
+let grammarTab = "declensions";
+let selectedDeclId = DECLENSION_PARADIGMS[0].id;
+let selectedConjId = CONJUGATION_PARADIGMS[0].id;
+let selectedTense = "present";
+let drillMode = "all";
+let drillItems = [];
+let drillIndex = 0;
+let drillScore = 0;
+let drillAnswered = false;
+let inspectorWordRaw = "";
+let inspectorEntry = null;
+let inspectorCustomEntry = null;
+
+// --- DOM Utilities (strictly safe textContent / createElement DOM building) ---
+function el(tag, attrs = {}, children = []) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v === null || v === undefined || v === false) continue;
+    if (k === "className") {
+      node.className = String(v);
+    } else if (k === "text") {
+      node.textContent = String(v);
+    } else if (k === "dataset" && typeof v === "object") {
+      for (const [dk, dv] of Object.entries(v)) {
+        if (dv !== undefined && dv !== null) node.dataset[dk] = String(dv);
+      }
+    } else if (k === "style" && typeof v === "object") {
+      for (const [sk, sv] of Object.entries(v)) {
+        node.style.setProperty(sk, String(sv));
+      }
+    } else if (v === true) {
+      node.setAttribute(k, "");
+    } else {
+      node.setAttribute(k, String(v));
+    }
+  }
+  for (const child of Array.isArray(children) ? children : [children]) {
+    if (child === null || child === undefined || child === false) continue;
+    node.append(typeof child === "string" ? document.createTextNode(child) : child);
+  }
+  return node;
+}
+
+function makeLatinWordButton(rawWord, className = "latin-word") {
+  const displayed = formatLatin(rawWord, state.preferences.showMacrons);
+  return el("button", {
+    type: "button",
+    className,
+    lang: "la",
+    text: displayed,
+    dataset: { latinWord: rawWord },
+    title: "Click for pronunciation and grammar",
+  });
+}
+
+function renderClickablePassage(text) {
+  const frag = document.createDocumentFragment();
+  for (const tok of tokenizeLatinPassage(text)) {
+    if (tok.type === "word") {
+      frag.appendChild(makeLatinWordButton(tok.value));
+    } else {
+      frag.appendChild(document.createTextNode(tok.value));
+    }
+  }
+  return frag;
+}
+
+function clearAndAppend(container, node) {
+  container.replaceChildren(node);
+}
+
+// --- Header & Chrome Sync ---
+function syncChrome() {
+  const tradition = state.preferences.tradition;
+  const tradBtn = document.getElementById("tradition-toggle");
+  const tradLabel = document.getElementById("tradition-label");
+  if (tradLabel) {
+    tradLabel.textContent = tradition === "classical" ? "Classical" : "Ecclesiastical";
+  }
+  if (tradBtn) {
+    tradBtn.setAttribute(
+      "aria-label",
+      `Pronunciation mode: ${tradition === "classical" ? "Classical" : "Ecclesiastical"}. Click to switch.`
+    );
+  }
+
+  const macBtn = document.getElementById("macron-toggle");
+  const macLabel = document.getElementById("macron-label");
+  if (macBtn) macBtn.setAttribute("aria-pressed", String(state.preferences.showMacrons));
+  if (macLabel) macLabel.textContent = state.preferences.showMacrons ? "Ā Macrons" : "A No Macrons";
+
+  const stats = getDeckStats(state.srsDeck);
+  const dueBadge = document.getElementById("nav-due-badge");
+  if (dueBadge) {
+    dueBadge.textContent = String(stats.due);
+    dueBadge.hidden = stats.due === 0;
+  }
+
+  document.querySelectorAll(".nav-btn[data-view]").forEach((btn) => {
+    if (btn.dataset.view === activeView) {
+      btn.setAttribute("aria-current", "page");
+    } else {
+      btn.removeAttribute("aria-current");
+    }
+  });
+
+  const versionSpan = document.getElementById("app-version");
+  if (versionSpan) versionSpan.textContent = `v${APP_VERSION}`;
+}
+
+// --- Word Inspector Popover ---
+const inspectorEl = document.getElementById("word-inspector");
+
+function showInspectorPopover() {
+  if (!inspectorEl) return;
+  if (typeof inspectorEl.showPopover === "function") {
+    try {
+      if (!inspectorEl.matches(":popover-open")) {
+        inspectorEl.showPopover();
+      }
+      return;
+    } catch {
+      // Fall through to attribute fallback
+    }
+  }
+  inspectorEl.setAttribute("data-open", "");
+}
+
+function hideInspectorPopover() {
+  if (!inspectorEl) return;
+  if (typeof inspectorEl.hidePopover === "function") {
+    try {
+      if (inspectorEl.matches(":popover-open")) {
+        inspectorEl.hidePopover();
+      }
+    } catch {}
+  }
+  inspectorEl.removeAttribute("data-open");
+}
+
+function renderInspector(rawWord, customEntry = null, speakRate = 0.92, autoSpeak = true) {
+  inspectorWordRaw = rawWord;
+  inspectorCustomEntry = customEntry;
+
+  const tradition = state.preferences.tradition;
+  const displayWord = formatLatin(rawWord, state.preferences.showMacrons);
+  const heading = document.getElementById("inspector-heading");
+  if (heading) heading.textContent = displayWord;
+
+  const pron = pronounceLatin(rawWord, tradition);
+  const sylWrap = document.getElementById("inspector-syllables");
+  if (sylWrap) {
+    const frag = document.createDocumentFragment();
+    pron.syllableParts.forEach((part, idx) => {
+      if (idx > 0) frag.appendChild(document.createTextNode(" · "));
+      const txt = formatLatin(part.text, state.preferences.showMacrons);
+      frag.appendChild(
+        el("span", {
+          className: part.stressed && pron.syllableParts.length > 1 ? "syl-stressed" : "",
+          text: part.stressed && pron.syllableParts.length > 1 ? txt.toUpperCase() : txt,
+        })
+      );
+    });
+    sylWrap.replaceChildren(frag);
+  }
+
+  document.getElementById("insp-classical-btn")?.setAttribute("aria-pressed", String(tradition === "classical"));
+  document.getElementById("insp-ecclesiastical-btn")?.setAttribute("aria-pressed", String(tradition === "ecclesiastical"));
+
+  const ipaEl = document.getElementById("inspector-ipa");
+  const guideEl = document.getElementById("inspector-guide");
+  if (ipaEl) ipaEl.textContent = pron.ipa;
+  if (guideEl) guideEl.textContent = pron.guide;
+
+  // Lookup dictionary & morphology
+  const analysis = analyzeLatinWord(rawWord);
+  const entry = customEntry || analysis.entry;
+  inspectorEntry = entry;
+
+  const posEl = document.getElementById("inspector-pos");
+  const citEl = document.getElementById("inspector-citation");
+  const enclEl = document.getElementById("inspector-enclitic");
+  const meaningsEl = document.getElementById("inspector-meanings");
+  const morphWrap = document.getElementById("inspector-morph-wrap");
+  const morphList = document.getElementById("inspector-morph");
+  const derivWrap = document.getElementById("inspector-deriv-wrap");
+  const derivList = document.getElementById("inspector-derivs");
+  const exWrap = document.getElementById("inspector-example-wrap");
+  const exEl = document.getElementById("inspector-example");
+  const srsBtn = document.getElementById("inspector-srs-btn");
+
+  if (entry) {
+    if (posEl) posEl.textContent = entry.pos || "word";
+    if (citEl) citEl.textContent = formatLatin(entry.citation || entry.latin, state.preferences.showMacrons);
+    if (meaningsEl) meaningsEl.textContent = (entry.meanings || []).join(", ");
+
+    if (enclEl) {
+      if (analysis.enclitic) {
+        enclEl.textContent = `Includes enclitic ${analysis.enclitic}`;
+        enclEl.hidden = false;
+      } else {
+        enclEl.hidden = true;
+      }
+    }
+
+    if (morphWrap && morphList) {
+      if (!customEntry && analysis.morphology?.length) {
+        morphList.replaceChildren(...analysis.morphology.map((m) => el("li", { text: m })));
+        morphWrap.hidden = false;
+      } else {
+        morphWrap.hidden = true;
+      }
+    }
+
+    if (derivWrap && derivList) {
+      if (entry.derivatives?.length) {
+        derivList.replaceChildren(...entry.derivatives.map((d) => el("span", { className: "chip", text: d })));
+        derivWrap.hidden = false;
+      } else {
+        derivWrap.hidden = true;
+      }
+    }
+
+    if (exWrap && exEl) {
+      if (entry.example) {
+        exEl.replaceChildren(renderClickablePassage(entry.example));
+        exWrap.hidden = false;
+      } else {
+        exWrap.hidden = true;
+      }
+    }
+
+    if (srsBtn) {
+      const inDeck = Boolean(state.srsDeck.cards[entry.id]);
+      srsBtn.hidden = false;
+      srsBtn.disabled = inDeck;
+      srsBtn.textContent = inDeck ? "In Review Deck ✓" : "Add to Review Deck";
+    }
+  } else {
+    if (posEl) posEl.textContent = "unlisted";
+    if (citEl) citEl.textContent = displayWord;
+    if (enclEl) enclEl.hidden = true;
+    if (meaningsEl) meaningsEl.textContent = "Not yet in the built-in lexicon — pronunciation above is rule-computed!";
+    if (morphWrap) morphWrap.hidden = true;
+    if (derivWrap) derivWrap.hidden = true;
+    if (exWrap) exWrap.hidden = true;
+    if (srsBtn) srsBtn.hidden = true;
+  }
+
+  const audioNote = document.getElementById("inspector-audio-note");
+  if (autoSpeak) {
+    const res = speakLatinWord(rawWord, tradition, speakRate);
+    if (audioNote) {
+      audioNote.textContent =
+        res.method === "speech"
+          ? `Voice: ${res.voiceName}`
+          : res.method === "cadence"
+            ? "Playing syllable-stress cadence tone"
+            : "Phonetic guide ready";
+    }
+  }
+
+  showInspectorPopover();
+}
+
+// --- View 1: Learn (8 Progressive Lessons + Woven Spiral Review) ---
+function renderLearnView(root) {
+  if (lessonPhase === "overview" && activeLessonSession) {
+    renderLessonOverview(root);
+    return;
+  }
+  if (lessonPhase === "quiz" && activeLessonSession) {
+    renderLessonQuiz(root);
+    return;
+  }
+  if (lessonPhase === "complete" && activeLessonSession) {
+    renderLessonComplete(root);
+    return;
+  }
+
+  const stats = getDeckStats(state.srsDeck);
+  const completedCount = state.completedLessons.length;
+
+  const wrapper = el("section", {}, [
+    el("h1", { text: "Learn Latin from Scratch" }),
+    el("p", {
+      className: "section-lead",
+      text: "Follow eight bite-sized lessons designed for beginners. Every lesson from Lesson 2 onward weaves in spaced-repetition review automatically.",
+    }),
+    el("div", { className: "stats-grid" }, [
+      el("div", { className: "stat-card" }, [
+        el("div", { className: "stat-value", text: `${completedCount} / ${LESSONS.length}` }),
+        el("div", { className: "stat-label", text: "Lessons completed" }),
+      ]),
+      el("div", { className: "stat-card" }, [
+        el("div", { className: "stat-value", text: String(stats.due) }),
+        el("div", { className: "stat-label", text: "Cards due for review" }),
+      ]),
+      el("div", { className: "stat-card" }, [
+        el("div", { className: "stat-value", text: String(stats.mastered) }),
+        el("div", { className: "stat-label", text: "Words mastered (7d+)" }),
+      ]),
+      el("div", { className: "stat-card" }, [
+        el("div", { className: "stat-value", text: `${state.streakDays || 0}d` }),
+        el("div", { className: "stat-label", text: "Study streak" }),
+      ]),
+    ]),
+    stats.due > 0
+      ? el("div", { className: "tip-strip", style: { "--bg-override": "none" } }, [
+          el("span", { text: `You have ${stats.due} vocabulary card${stats.due === 1 ? "" : "s"} ready for spaced review.` }),
+          el("button", {
+            type: "button",
+            className: "btn btn-primary btn-sm",
+            text: "Start Daily Review",
+          }),
+        ])
+      : null,
+    el(
+      "div",
+      { className: "card-grid" },
+      LESSONS.map((lesson) => {
+        const done = state.completedLessons.includes(lesson.number);
+        const score = state.lessonScores[lesson.number];
+        const cardBtn = el("button", {
+          type: "button",
+          className: done ? "btn btn-secondary btn-sm" : "btn btn-primary btn-sm",
+          text: done ? "Review Lesson" : "Start Lesson",
+        });
+        cardBtn.addEventListener("click", () => startLesson(lesson.number));
+
+        return el("article", { className: "card" }, [
+          el("div", { className: "card-header" }, [
+            el("span", { className: "lesson-num", text: `Lesson ${lesson.number}` }),
+            el("span", {
+              className: `status-pill ${done ? "done" : lesson.number >= 2 ? "review" : ""}`,
+              text: done
+                ? score !== undefined ? `Done · ${score}%` : "Done"
+                : lesson.number >= 2 ? "Includes Review" : "Starter",
+            }),
+          ]),
+          el("h2", { text: lesson.title }),
+          el("p", { className: "card-sub", text: lesson.subtitle }),
+          el("div", { className: "card-footer" }, [
+            el("span", { className: "muted-small", text: `~${lesson.estimatedMinutes} min · ${lesson.vocabIds.length} words` }),
+            cardBtn,
+          ]),
+        ]);
+      })
+    ),
+  ]);
+
+  const dailyBtn = wrapper.querySelector(".tip-strip .btn-primary");
+  if (dailyBtn) {
+    dailyBtn.addEventListener("click", () => switchView("review"));
+  }
+
+  clearAndAppend(root, wrapper);
+}
+
+function startLesson(number) {
+  activeLessonSession = buildLessonSession(number, state.srsDeck);
+  if (!activeLessonSession) return;
+  lessonPhase = "overview";
+  lessonQuizIndex = 0;
+  lessonCorrectCount = 0;
+  lessonAnswered = false;
+  lessonSelectedTokens = [];
+  renderActiveView();
+}
+
+function renderLessonOverview(root) {
+  const { lesson, reviewCount } = activeLessonSession;
+  const backBtn = el("button", { type: "button", className: "btn btn-secondary btn-sm", text: "← All Lessons" });
+  backBtn.addEventListener("click", () => {
+    lessonPhase = "list";
+    activeLessonSession = null;
+    renderActiveView();
+  });
+
+  const beginBtn = el("button", {
+    type: "button",
+    className: "btn btn-primary",
+    text: reviewCount > 0 ? `Begin Exercises (+${reviewCount} Review)` : "Begin Exercises",
+  });
+  beginBtn.addEventListener("click", () => {
+    lessonPhase = "quiz";
+    lessonQuizIndex = 0;
+    lessonCorrectCount = 0;
+    lessonAnswered = false;
+    lessonSelectedTokens = [];
+    renderActiveView();
+  });
+
+  const vocabNodes = lesson.vocabIds
+    .map((id) => getEntryById(id))
+    .filter(Boolean)
+    .map((entry) =>
+      el("div", { className: "vocab-card" }, [
+        makeLatinWordButton(entry.latin),
+        el("span", { className: "vocab-gloss", text: entry.meanings[0] }),
+        entry.derivatives?.length
+          ? el("span", { className: "vocab-deriv", text: `→ ${entry.derivatives.slice(0, 2).join(", ")}` })
+          : null,
+      ])
+    );
+
+  const panel = el("section", { className: "panel" }, [
+    el("div", { className: "card-header" }, [
+      backBtn,
+      el("span", { className: "lesson-num", text: `Lesson ${lesson.number} of ${LESSONS.length}` }),
+    ]),
+    el("h1", { text: lesson.title, style: { "margin-top": "0.6rem" } }),
+    el("p", { className: "section-lead", text: lesson.overview }),
+    reviewCount > 0
+      ? el("div", { className: "cultural-note" }, [
+          el("strong", { text: "Spiral Review Integrated: " }),
+          `This session automatically weaves in ${reviewCount} quick recall check${reviewCount === 1 ? "" : "s"} from earlier lessons to strengthen long-term memory.`,
+        ])
+      : null,
+    el("h2", { text: "Key Grammar", style: { "font-size": "1.2rem" } }),
+    el(
+      "div",
+      { className: "highlight-list" },
+      lesson.grammarHighlights.map((h) =>
+        el("div", { className: "highlight-item" }, [
+          el("h3", { text: h.heading }),
+          el("p", { text: h.body }),
+        ])
+      )
+    ),
+    el("h2", { text: "Lesson Vocabulary (click any word to hear it)", style: { "font-size": "1.2rem" } }),
+    el("div", { className: "vocab-chips" }, vocabNodes),
+    el("div", { className: "inline-actions" }, [beginBtn]),
+  ]);
+
+  clearAndAppend(root, panel);
+}
+
+function renderLessonQuiz(root) {
+  const { lesson, exercises } = activeLessonSession;
+  const current = exercises[lessonQuizIndex];
+  const pct = Math.round(((lessonQuizIndex + (lessonAnswered ? 1 : 0)) / exercises.length) * 100);
+
+  const exitBtn = el("button", { type: "button", className: "btn btn-secondary btn-sm", text: "← Lesson Intro" });
+  exitBtn.addEventListener("click", () => {
+    lessonPhase = "overview";
+    renderActiveView();
+  });
+
+  const panel = el("section", { className: "panel" }, [
+    el("div", { className: "card-header" }, [
+      exitBtn,
+      el("span", {
+        className: `status-pill ${current.isReview ? "review" : ""}`,
+        text: current.isReview ? `Spiral Review · L${current.sourceLesson}` : `Question ${lessonQuizIndex + 1} / ${exercises.length}`,
+      }),
+    ]),
+    el("div", { className: "progress-track" }, [
+      el("div", { className: "progress-fill", style: { "--progress": `${pct}%` } }),
+    ]),
+    el("h1", { text: lesson.title, style: { "font-size": "1.35rem" } }),
+    el("p", { text: current.prompt, style: { "font-weight": "600", "font-size": "1.05rem" } }),
+    current.displayLatin
+      ? el("div", { className: "exercise-latin" }, [renderClickablePassage(current.displayLatin)])
+      : null,
+  ]);
+
+  const feedbackContainer = el("div");
+  const nextBtn = el("button", {
+    type: "button",
+    className: "btn btn-primary",
+    text: lessonQuizIndex + 1 === exercises.length ? "Finish Lesson" : "Next →",
+    hidden: true,
+  });
+  nextBtn.addEventListener("click", () => {
+    if (lessonQuizIndex + 1 < exercises.length) {
+      lessonQuizIndex += 1;
+      lessonAnswered = false;
+      lessonSelectedTokens = [];
+      renderActiveView();
+    } else {
+      completeCurrentLesson();
+    }
+  });
+
+  function showFeedback(isCorrect, explanation) {
+    lessonAnswered = true;
+    if (isCorrect) lessonCorrectCount += 1;
+    // Update SRS card live when a Spiral Review prompt is answered
+    if (current.isReview && current.reviewCardId && state.srsDeck.cards[current.reviewCardId]) {
+      const updated = reviewCard(state.srsDeck.cards[current.reviewCardId], isCorrect ? "good" : "again");
+      state.srsDeck.cards[current.reviewCardId] = updated;
+      saveState(state);
+    }
+    const box = el("div", { className: `feedback-box ${isCorrect ? "ok" : "bad"}`, role: "status" }, [
+      el("strong", { text: isCorrect ? "Optime! Correct. " : "Not quite. " }),
+      explanation,
+    ]);
+    feedbackContainer.replaceChildren(box);
+    nextBtn.hidden = false;
+    nextBtn.focus();
+  }
+
+  if (current.type === "multiple-choice" || current.type === "fill-ending") {
+    const grid = el("div", { className: "option-grid" });
+    const btns = current.options.map((opt) => {
+      const b = el("button", { type: "button", className: "option-btn", text: formatLatin(opt, state.preferences.showMacrons) });
+      b.addEventListener("click", () => {
+        if (lessonAnswered) return;
+        const ok = opt === current.answer;
+        b.classList.add(ok ? "correct" : "incorrect");
+        btns.forEach((x) => {
+          x.disabled = true;
+          if (x !== b && x.dataset.raw === current.answer) x.classList.add("correct");
+        });
+        showFeedback(ok, current.explanation);
+      });
+      b.dataset.raw = opt;
+      return b;
+    });
+    grid.append(...btns);
+    panel.appendChild(grid);
+  } else if (current.type === "word-bank") {
+    const zone = el("div", { className: "word-bank-zone", aria-label: "Selected words" });
+    const pool = el("div", { className: "word-bank-pool", aria-label: "Available words" });
+    const checkBtn = el("button", { type: "button", className: "btn btn-primary", text: "Check Answer" });
+    const resetBtn = el("button", { type: "button", className: "btn btn-secondary", text: "Clear" });
+
+    function drawTiles() {
+      zone.replaceChildren(
+        ...lessonSelectedTokens.map((entry, idx) => {
+          const tb = el("button", {
+            type: "button",
+            className: "tile-btn",
+            lang: "la",
+            text: formatLatin(entry.tok, state.preferences.showMacrons),
+          });
+          tb.addEventListener("click", () => {
+            if (lessonAnswered) return;
+            lessonSelectedTokens.splice(idx, 1);
+            drawTiles();
+          });
+          return tb;
+        })
+      );
+
+      const used = new Set(lessonSelectedTokens.map((x) => x.poolIdx));
+      pool.replaceChildren(
+        ...current.tokens.map((tok, poolIdx) => {
+          const tb = el("button", {
+            type: "button",
+            className: "tile-btn",
+            lang: "la",
+            text: formatLatin(tok, state.preferences.showMacrons),
+            disabled: used.has(poolIdx) || lessonAnswered,
+          });
+          tb.addEventListener("click", () => {
+            if (lessonAnswered) return;
+            lessonSelectedTokens.push({ tok, poolIdx });
+            drawTiles();
+          });
+          return tb;
+        })
+      );
+    }
+
+    drawTiles();
+    resetBtn.addEventListener("click", () => {
+      if (lessonAnswered) return;
+      lessonSelectedTokens = [];
+      drawTiles();
+    });
+    checkBtn.addEventListener("click", () => {
+      if (lessonAnswered) return;
+      const attempt = lessonSelectedTokens.map((x) => x.tok).join(" ");
+      const target = current.answer.join(" ");
+      const ok = attempt === target;
+      checkBtn.disabled = true;
+      resetBtn.disabled = true;
+      showFeedback(
+        ok,
+        ok ? current.explanation : `Target answer: ${formatLatin(target, state.preferences.showMacrons)}. ${current.explanation}`
+      );
+      drawTiles();
+    });
+
+    panel.append(zone, pool, el("div", { className: "inline-actions" }, [checkBtn, resetBtn]));
+  }
+
+  panel.append(feedbackContainer, el("div", { style: { "margin-top": "0.75rem" } }, [nextBtn]));
+  clearAndAppend(root, panel);
+}
+
+function completeCurrentLesson() {
+  const { lesson, exercises } = activeLessonSession;
+  const scorePct = Math.round((lessonCorrectCount / exercises.length) * 100);
+  if (!state.completedLessons.includes(lesson.number)) {
+    state.completedLessons.push(lesson.number);
+  }
+  state.lessonScores[lesson.number] = Math.max(state.lessonScores[lesson.number] ?? 0, scorePct);
+  seedLessonCards(state.srsDeck, lesson, getEntryById);
+  recordActivityStreak(state);
+  saveState(state);
+  syncChrome();
+  lessonPhase = "complete";
+  renderActiveView();
+  showToast({
+    message: `Lesson ${lesson.number} complete (${scorePct}%)! Vocabulary added to your review deck.`,
+    type: "success",
+  });
+}
+
+function renderLessonComplete(root) {
+  const { lesson, exercises } = activeLessonSession;
+  const scorePct = Math.round((lessonCorrectCount / exercises.length) * 100);
+  const nextNum = lesson.number + 1;
+
+  const listBtn = el("button", { type: "button", className: "btn btn-secondary", text: "Back to Lessons" });
+  listBtn.addEventListener("click", () => {
+    lessonPhase = "list";
+    activeLessonSession = null;
+    renderActiveView();
+  });
+
+  const nextBtn =
+    nextNum <= LESSONS.length
+      ? el("button", { type: "button", className: "btn btn-primary", text: `Start Lesson ${nextNum} →` })
+      : el("button", { type: "button", className: "btn btn-primary", text: "Read Graded Stories →" });
+
+  nextBtn.addEventListener("click", () => {
+    if (nextNum <= LESSONS.length) {
+      startLesson(nextNum);
+    } else {
+      switchView("stories");
+    }
+  });
+
+  const panel = el("section", { className: "panel", style: { "text-align": "center" } }, [
+    el("span", { className: "status-pill done", text: "Euge! Lesson Complete" }),
+    el("h1", { text: `Lesson ${lesson.number}: ${lesson.title}`, style: { "margin-top": "0.65rem" } }),
+    el("div", { className: "stat-value", text: `${scorePct}%`, style: { "font-size": "2.6rem", margin: "0.75rem 0" } }),
+    el("p", {
+      className: "section-lead",
+      text: `You answered ${lessonCorrectCount} of ${exercises.length} questions accurately. All ${lesson.vocabIds.length} words from this lesson are now scheduled in your spaced-repetition deck.`,
+    }),
+    el("div", { className: "inline-actions", style: { "justify-content": "center" } }, [listBtn, nextBtn]),
+  ]);
+
+  clearAndAppend(root, panel);
+}
+
+// --- View 2: Spaced Repetition Review Queue ---
+function renderReviewView(root) {
+  const stats = getDeckStats(state.srsDeck);
+  if (reviewQueue.length === 0) {
+    reviewQueue = getDueCards(state.srsDeck);
+  }
+
+  const head = el("div", {}, [
+    el("h1", { text: "Spaced-Repetition Review" }),
+    el("p", {
+      className: "section-lead",
+      text: "Grade your recall honestly to optimize review intervals. Words you miss return quickly; mastered words stretch days or weeks ahead.",
+    }),
+    el("div", { className: "stats-grid" }, [
+      el("div", { className: "stat-card" }, [
+        el("div", { className: "stat-value", text: String(stats.due) }),
+        el("div", { className: "stat-label", text: "Due now" }),
+      ]),
+      el("div", { className: "stat-card" }, [
+        el("div", { className: "stat-value", text: String(stats.learning) }),
+        el("div", { className: "stat-label", text: "Learning (< 7d)" }),
+      ]),
+      el("div", { className: "stat-card" }, [
+        el("div", { className: "stat-value", text: String(stats.mastered) }),
+        el("div", { className: "stat-label", text: "Mastered (7d+)" }),
+      ]),
+      el("div", { className: "stat-card" }, [
+        el("div", { className: "stat-value", text: String(stats.total) }),
+        el("div", { className: "stat-label", text: "Total deck cards" }),
+      ]),
+    ]),
+  ]);
+
+  if (stats.total === 0) {
+    const startBtn = el("button", { type: "button", className: "btn btn-primary", text: "Go to Lesson 1" });
+    startBtn.addEventListener("click", () => {
+      switchView("learn");
+      startLesson(1);
+    });
+    clearAndAppend(
+      root,
+      el("section", {}, [
+        head,
+        el("div", { className: "panel flashcard" }, [
+          el("h2", { text: "Your review deck is empty" }),
+          el("p", {
+            className: "section-lead",
+            text: "Complete Lesson 1 (or click 'Add to Review Deck' on any word inspector) to start building your personalized review queue.",
+          }),
+          startBtn,
+        ]),
+      ])
+    );
+    return;
+  }
+
+  if (reviewQueue.length === 0) {
+    const practiceBtn = el("button", { type: "button", className: "btn btn-secondary", text: "Practice All Cards Anyway" });
+    practiceBtn.addEventListener("click", () => {
+      reviewQueue = Object.values(state.srsDeck.cards).slice(0, 12);
+      reviewRevealed = false;
+      renderActiveView();
+    });
+    clearAndAppend(
+      root,
+      el("section", {}, [
+        head,
+        el("div", { className: "panel flashcard" }, [
+          el("h2", { text: "Omnia facta! You're all caught up." }),
+          el("p", {
+            className: "section-lead",
+            text: reviewDoneCount > 0
+              ? `Great session—you reviewed ${reviewDoneCount} card${reviewDoneCount === 1 ? "" : "s"} today.`
+              : "No cards are due right now. Continue to the next lesson or read a mini-story!",
+          }),
+          practiceBtn,
+        ]),
+      ])
+    );
+    return;
+  }
+
+  const card = reviewQueue[0];
+  const entry = getEntryById(card.id);
+  const pron = pronounceLatin(card.latin, state.preferences.tradition);
+  const previews = previewGrades(card);
+
+  const flashcard = el("div", { className: "panel flashcard" }, [
+    el("span", {
+      className: "status-pill review",
+      text: `${reviewQueue.length} remaining · Lesson ${card.lessonNumber || "custom"}`,
+    }),
+    el("div", { className: "flashcard-word" }, [makeLatinWordButton(card.latin)]),
+    el("p", { className: "muted-small", text: `${pron.stressDisplay} · ${pron.ipa}` }),
+  ]);
+
+  const listenBtn = el("button", { type: "button", className: "btn btn-secondary btn-sm", text: "🔊 Pronounce" });
+  listenBtn.addEventListener("click", () => speakLatinWord(card.latin, state.preferences.tradition));
+  flashcard.appendChild(el("div", { style: { "margin-top": "0.5rem" } }, [listenBtn]));
+
+  if (!reviewRevealed) {
+    const showBtn = el("button", {
+      type: "button",
+      className: "btn btn-primary",
+      text: "Show Answer",
+      style: { "margin-top": "1.25rem" },
+    });
+    showBtn.addEventListener("click", () => {
+      reviewRevealed = true;
+      renderActiveView();
+    });
+    flashcard.appendChild(showBtn);
+  } else {
+    const answerBlock = el("div", { className: "flashcard-answer" }, [
+      el("h2", { text: entry ? entry.meanings.join(", ") : card.english, style: { "font-size": "1.4rem" } }),
+      entry
+        ? el("p", { className: "citation", lang: "la", text: formatLatin(entry.citation, state.preferences.showMacrons) })
+        : null,
+      entry?.derivatives?.length
+        ? el("p", { className: "muted-small", text: `Derivatives: ${entry.derivatives.join(", ")}` })
+        : null,
+      entry?.example
+        ? el("p", { className: "inspector-example", lang: "la", style: { "margin-top": "0.5rem" } }, [
+            renderClickablePassage(entry.example),
+          ])
+        : null,
+    ]);
+
+    const gradeRow = el("div", { className: "grade-row" }, [
+      ["again", "Again", previews.again],
+      ["hard", "Hard", previews.hard],
+      ["good", "Good", previews.good],
+      ["easy", "Easy", previews.easy],
+    ].map(([grade, label, intervalLabel]) => {
+      const gb = el("button", { type: "button", className: `grade-btn ${grade}` }, [
+        el("strong", { text: label }),
+        el("span", { text: intervalLabel }),
+      ]);
+      gb.addEventListener("click", () => {
+        const updated = reviewCard(card, grade);
+        state.srsDeck.cards[card.id] = updated;
+        reviewQueue.shift();
+        if (grade === "again") {
+          // Re-insert missed card shortly later in the same session
+          reviewQueue.splice(Math.min(2, reviewQueue.length), 0, updated);
+        }
+        reviewDoneCount += 1;
+        reviewRevealed = false;
+        recordActivityStreak(state);
+        saveState(state);
+        syncChrome();
+        renderActiveView();
+      });
+      return gb;
+    }));
+
+    answerBlock.appendChild(gradeRow);
+    flashcard.appendChild(answerBlock);
+  }
+
+  clearAndAppend(root, el("section", {}, [head, flashcard]));
+}
+
+// --- View 3: Graded Latin Mini-Stories ---
+function renderStoriesView(root) {
+  if (activeStoryId) {
+    const story = STORIES.find((s) => s.id === activeStoryId);
+    if (story) {
+      renderStoryReader(root, story);
+      return;
+    }
+  }
+
+  const wrapper = el("section", {}, [
+    el("h1", { text: "Graded Mini-Stories & Dialogues" }),
+    el("p", {
+      className: "section-lead",
+      text: "Read short Roman scenes aloud. Click any word for instant pronunciation and grammar analysis, and toggle English translations only when you need them.",
+    }),
+    el(
+      "div",
+      { className: "card-grid" },
+      STORIES.map((story) => {
+        const done = state.completedStories.includes(story.id);
+        const openBtn = el("button", {
+          type: "button",
+          className: done ? "btn btn-secondary btn-sm" : "btn btn-primary btn-sm",
+          text: done ? "Re-read Story" : "Read Story",
+        });
+        openBtn.addEventListener("click", () => {
+          activeStoryId = story.id;
+          storyShowAllEnglish = false;
+          storyRevealedLines = new Set();
+          storyQuizChoice = null;
+          renderActiveView();
+        });
+
+        return el("article", { className: "card" }, [
+          el("div", { className: "card-header" }, [
+            el("span", { className: "lesson-num", text: `${story.level} · After Lesson ${story.recommendedLesson}` }),
+            done ? el("span", { className: "status-pill done", text: "Read ✓" }) : null,
+          ]),
+          el("h2", { lang: "la", text: formatLatin(story.title, state.preferences.showMacrons) }),
+          el("p", { className: "card-sub", text: story.subtitle }),
+          el("div", { className: "card-footer" }, [
+            el("span", { className: "muted-small", text: `${story.lines.length} lines` }),
+            openBtn,
+          ]),
+        ]);
+      })
+    ),
+  ]);
+
+  clearAndAppend(root, wrapper);
+}
+
+function renderStoryReader(root, story) {
+  const backBtn = el("button", { type: "button", className: "btn btn-secondary btn-sm", text: "← All Stories" });
+  backBtn.addEventListener("click", () => {
+    activeStoryId = null;
+    renderActiveView();
+  });
+
+  const toggleAllBtn = el("button", {
+    type: "button",
+    className: "btn btn-secondary btn-sm",
+    text: storyShowAllEnglish ? "Hide All English" : "Show All English",
+  });
+  toggleAllBtn.addEventListener("click", () => {
+    storyShowAllEnglish = !storyShowAllEnglish;
+    renderActiveView();
+  });
+
+  const linesWrap = el(
+    "div",
+    { className: "story-lines" },
+    story.lines.map((line, idx) => {
+      const revealed = storyShowAllEnglish || storyRevealedLines.has(idx);
+      const revealBtn = el("button", {
+        type: "button",
+        className: "link-btn muted-small",
+        text: revealed ? "Hide translation" : "Show translation",
+      });
+      revealBtn.addEventListener("click", () => {
+        if (storyRevealedLines.has(idx)) {
+          storyRevealedLines.delete(idx);
+        } else {
+          storyRevealedLines.add(idx);
+        }
+        renderActiveView();
+      });
+
+      return el("div", { className: "story-line" }, [
+        el("p", { className: "story-latin" }, [
+          line.speaker ? el("span", { className: "story-speaker", text: `${formatLatin(line.speaker, state.preferences.showMacrons)}:` }) : null,
+          renderClickablePassage(line.latin),
+        ]),
+        revealed ? el("p", { className: "story-english", text: line.english }) : null,
+        el("div", {}, [revealBtn]),
+      ]);
+    })
+  );
+
+  // Comprehension question
+  const qOpts = el(
+    "div",
+    { className: "option-grid" },
+    story.question.options.map((opt) => {
+      const isChosen = storyQuizChoice === opt;
+      const isRight = opt === story.question.answer;
+      let cls = "option-btn";
+      if (storyQuizChoice !== null) {
+        if (isRight) cls += " correct";
+        else if (isChosen && !isRight) cls += " incorrect";
+      }
+      const b = el("button", {
+        type: "button",
+        className: cls,
+        text: formatLatin(opt, state.preferences.showMacrons),
+        disabled: storyQuizChoice !== null,
+      });
+      b.addEventListener("click", () => {
+        storyQuizChoice = opt;
+        if (opt === story.question.answer && !state.completedStories.includes(story.id)) {
+          state.completedStories.push(story.id);
+          recordActivityStreak(state);
+          saveState(state);
+          showToast({ message: "Story comprehension complete!", type: "success" });
+        }
+        renderActiveView();
+      });
+      return b;
+    })
+  );
+
+  const panel = el("section", { className: "panel" }, [
+    el("div", { className: "card-header" }, [backBtn, toggleAllBtn]),
+    el("h1", { lang: "la", text: formatLatin(story.title, state.preferences.showMacrons), style: { "margin-top": "0.65rem" } }),
+    el("p", { className: "section-lead", text: story.subtitle }),
+    linesWrap,
+    el("div", { className: "cultural-note" }, [
+      el("strong", { text: "Cultural & Grammar Note: " }),
+      story.culturalNote,
+    ]),
+    el("h2", { text: "Comprehension Check", style: { "font-size": "1.15rem" } }),
+    el("p", { text: story.question.prompt }),
+    qOpts,
+    storyQuizChoice !== null
+      ? el("div", { className: `feedback-box ${storyQuizChoice === story.question.answer ? "ok" : "bad"}` }, [
+          el("strong", { text: storyQuizChoice === story.question.answer ? "Optime! " : "Look closer: " }),
+          story.question.explanation,
+        ])
+      : null,
+  ]);
+
+  clearAndAppend(root, panel);
+}
+
+// --- View 4: Translator (Offline Lexicon + Optional Gemini AI Fallback) ---
+function renderTranslateView(root) {
+  const apiKey = getGeminiApiKey();
+
+  const input = el("input", {
+    type: "search",
+    id: "translate-input",
+    placeholder: "Enter an English or Latin word (e.g., water, love, friend, puella, Caesar)...",
+    value: lastTranslateQuery,
+    "aria-label": "Word or phrase to translate",
+  });
+
+  const submitBtn = el("button", { type: "submit", className: "btn btn-primary", text: "Translate" });
+  const form = el("form", { className: "search-form" }, [input, submitBtn]);
+
+  const searchLandmark = el("search", {}, [form]);
+
+  const runLocalLookup = (rawQ) => {
+    const q = rawQ.trim();
+    if (!q) return;
+    lastTranslateQuery = q;
+    lastAiResult = null;
+    lastTranslateResult = translateWord(q);
+    renderActiveView();
+  };
+
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    runLocalLookup(input.value);
+  });
+
+  const quickWords = ["water", "love", "friend", "book", "king", "night", "walk", "hello", "goodbye", "puellam", "amāmus"];
+  const quickRow = el("div", { className: "quick-words" }, [
+    el("span", { className: "muted-small", text: "Try:" }),
+    ...quickWords.map((w) => {
+      const qb = el("button", { type: "button", className: "pill-btn", text: w });
+      qb.addEventListener("click", () => runLocalLookup(w));
+      return qb;
+    }),
+  ]);
+
+  const resultsBox = el("div", { className: "result-list" });
+
+  async function runGeminiFallback(q) {
+    const key = getGeminiApiKey();
+    if (!key) {
+      openSettingsDialog();
+      return;
+    }
+    try {
+      showToast({ message: `Asking Gemini AI to translate “${q}”…`, type: "info", timeoutMs: 2500 });
+      lastAiResult = await translateWithGemini(q, key);
+      renderActiveView();
+    } catch (err) {
+      showToast({ message: err.message || "AI translation failed.", type: "error", critical: true });
+    }
+  }
+
+  if (lastTranslateResult) {
+    if (lastTranslateResult.results.length > 0) {
+      const headingText =
+        lastTranslateResult.direction === "en-to-la"
+          ? `English → Latin matches for “${lastTranslateResult.query}”`
+          : `Latin → English analysis for “${lastTranslateResult.query}”`;
+      resultsBox.appendChild(el("p", { className: "muted-small", text: headingText }));
+
+      for (const item of lastTranslateResult.results) {
+        const entry = item.entry;
+        const addBtn = el("button", {
+          type: "button",
+          className: "btn btn-secondary btn-sm",
+          text: state.srsDeck.cards[entry.id] ? "In Review Deck ✓" : "Add to Review Deck",
+          disabled: Boolean(state.srsDeck.cards[entry.id]),
+        });
+        addBtn.addEventListener("click", () => {
+          ensureWordCard(state.srsDeck, entry, 0);
+          saveState(state);
+          syncChrome();
+          renderActiveView();
+          showToast({ message: `Added “${entry.latin}” to your review deck.`, type: "success" });
+        });
+
+        const pron = pronounceLatin(entry.latin, state.preferences.tradition);
+        resultsBox.appendChild(
+          el("article", { className: "result-card" }, [
+            el("div", { className: "result-head" }, [
+              el("div", { className: "result-latin" }, [makeLatinWordButton(entry.latin)]),
+              el("span", { className: "tag", text: entry.pos }),
+            ]),
+            el("p", { className: "citation", lang: "la", text: formatLatin(entry.citation, state.preferences.showMacrons) }),
+            el("p", { className: "muted-small", text: `${pron.stressDisplay} · ${pron.ipa} · “${pron.guide}”` }),
+            item.note ? el("p", { className: "enclitic-note", text: item.note }) : null,
+            el("p", { text: entry.meanings.join(", "), style: { "font-weight": "600", margin: "0.4rem 0" } }),
+            entry.derivatives?.length
+              ? el("div", { className: "chip-row", style: { "margin-bottom": "0.5rem" } },
+                  entry.derivatives.map((d) => el("span", { className: "chip", text: d }))
+                )
+              : null,
+            entry.example
+              ? el("p", { className: "inspector-example", lang: "la", style: { "margin-bottom": "0.5rem" } }, [
+                  renderClickablePassage(entry.example),
+                ])
+              : null,
+            addBtn,
+          ])
+        );
+      }
+    } else if (!lastAiResult) {
+      resultsBox.appendChild(
+        el("div", { className: "panel" }, [
+          el("h2", { text: `“${lastTranslateResult.query}” isn’t in the offline starter lexicon` }),
+          el("p", {
+            className: "muted-small",
+            text: apiKey
+              ? "Click below to look it up with your configured Gemini AI key (gemini-helium)."
+              : "Configure an optional Gemini API key in Settings for open-ended AI translation of any English word or phrase.",
+          }),
+          el("div", { className: "inline-actions", style: { "margin-top": "0.75rem" } }, [
+            apiKey
+              ? (() => {
+                  const aiBtn = el("button", { type: "button", className: "btn btn-primary btn-sm", text: "Translate with Gemini AI" });
+                  aiBtn.addEventListener("click", () => runGeminiFallback(lastTranslateResult.query));
+                  return aiBtn;
+                })()
+              : (() => {
+                  const cfgBtn = el("button", { type: "button", className: "btn btn-primary btn-sm", text: "Configure Gemini API Key" });
+                  cfgBtn.addEventListener("click", () => openSettingsDialog());
+                  return cfgBtn;
+                })(),
+          ]),
+        ])
+      );
+    }
+
+    if (lastTranslateResult.results.length > 0 && apiKey && !lastAiResult) {
+      const moreAi = el("button", {
+        type: "button",
+        className: "btn btn-secondary btn-sm",
+        text: `Also ask Gemini AI about “${lastTranslateResult.query}”`,
+      });
+      moreAi.addEventListener("click", () => runGeminiFallback(lastTranslateResult.query));
+      resultsBox.appendChild(el("div", {}, [moreAi]));
+    }
+  }
+
+  if (lastAiResult) {
+    const aiPron = pronounceLatin(lastAiResult.latin, state.preferences.tradition);
+    const aiCard = el("article", { className: "result-card" }, [
+      el("div", { className: "result-head" }, [
+        el("div", { className: "result-latin" }, [renderClickablePassage(lastAiResult.latin)]),
+        el("span", { className: "tag", text: `AI · ${lastAiResult.pos}` }),
+      ]),
+      el("p", { className: "citation", lang: "la", text: formatLatin(lastAiResult.citation, state.preferences.showMacrons) }),
+      el("p", { className: "muted-small", text: `${aiPron.stressDisplay} · ${aiPron.ipa} · “${aiPron.guide}”` }),
+      el("p", { text: lastAiResult.meanings.join(", "), style: { "font-weight": "600", margin: "0.4rem 0" } }),
+      lastAiResult.usageNote ? el("p", { className: "cultural-note", text: lastAiResult.usageNote }) : null,
+      lastAiResult.example
+        ? el("p", { className: "inspector-example", lang: "la" }, [renderClickablePassage(lastAiResult.example)])
+        : null,
+    ]);
+    resultsBox.appendChild(aiCard);
+  }
+
+  clearAndAppend(
+    root,
+    el("section", {}, [
+      el("h1", { text: "Translate to Latin" }),
+      el("p", {
+        className: "section-lead",
+        text: "Type any English word to translate into Classical Latin (with offline morphology & optional Gemini AI fallback). Click any result to hear it pronounced.",
+      }),
+      searchLandmark,
+      quickRow,
+      resultsBox,
+    ])
+  );
+}
+
+// --- View 5: Grammar Reference Tabs & Ending Drills ---
+function renderGrammarView(root) {
+  const tabs = [
+    ["declensions", "Noun Declensions"],
+    ["conjugations", "Verb Conjugations"],
+    ["drills", "Ending Drills"],
+  ];
+
+  const tablist = el(
+    "div",
+    { className: "tablist", role: "tablist", "aria-label": "Grammar reference sections" },
+    tabs.map(([id, label]) => {
+      const tb = el("button", {
+        type: "button",
+        className: "tab-btn",
+        role: "tab",
+        id: `gtab-${id}`,
+        "aria-selected": String(grammarTab === id),
+        text: label,
+      });
+      tb.addEventListener("click", () => {
+        grammarTab = id;
+        renderActiveView();
+      });
+      return tb;
+    })
+  );
+
+  // Declensions panel
+  const decl = DECLENSION_PARADIGMS.find((d) => d.id === selectedDeclId) ?? DECLENSION_PARADIGMS[0];
+  const declSelect = el(
+    "select",
+    { id: "decl-select", "aria-label": "Choose declension" },
+    DECLENSION_PARADIGMS.map((d) => el("option", { value: d.id, text: d.title, selected: d.id === decl.id }))
+  );
+  declSelect.addEventListener("change", () => {
+    selectedDeclId = declSelect.value;
+    renderActiveView();
+  });
+
+  const declTable = el(
+    "div",
+    {
+      tabindex: "0",
+      role: "region",
+      "aria-labelledby": "decl-table-caption",
+      className: "table-wrapper",
+      style: { "--col-2": '"Singular"', "--col-3": '"Plural"' },
+    },
+    [
+      el("table", { className: "paradigm-table" }, [
+        el("caption", { id: "decl-table-caption", text: `${decl.title} — ${formatLatin(decl.pattern, state.preferences.showMacrons)}` }),
+        el("thead", {}, [
+          el("tr", {}, [el("th", { text: "Case" }), el("th", { text: "Singular" }), el("th", { text: "Plural" })]),
+        ]),
+        el(
+          "tbody",
+          {},
+          decl.rows.map((r) =>
+            el("tr", {}, [
+              el("th", { text: r.caseName }),
+              el("td", {}, [makeLatinWordButton(r.singular), el("span", { className: "muted-small", text: ` (${r.endingSg})` })]),
+              el("td", {}, [makeLatinWordButton(r.plural), el("span", { className: "muted-small", text: ` (${r.endingPl})` })]),
+            ])
+          )
+        ),
+      ]),
+    ]
+  );
+
+  const declPanel = el(
+    "div",
+    { role: "tabpanel", "aria-labelledby": "gtab-declensions", hidden: grammarTab !== "declensions" },
+    [
+      el("div", { className: "tabpanel-inner" }, [
+        el("div", { className: "select-row" }, [
+          el("label", { for: "decl-select", text: "Declension:" }),
+          declSelect,
+        ]),
+        el("p", { className: "cultural-note", text: decl.keyFeature }),
+        declTable,
+        el("h2", { text: "Quick Guide to the Six Cases", style: { "font-size": "1.15rem", "margin-top": "0.5rem" } }),
+        el(
+          "div",
+          { className: "highlight-list" },
+          CASE_NOTES.map((c) =>
+            el("div", { className: "highlight-item" }, [
+              el("h3", { text: `${c.name} (${c.short})` }),
+              el("p", { text: `${c.role} — ` }, [renderClickablePassage(c.example)]),
+            ])
+          )
+        ),
+      ]),
+    ]
+  );
+
+  // Conjugations panel
+  const conj = CONJUGATION_PARADIGMS.find((c) => c.id === selectedConjId) ?? CONJUGATION_PARADIGMS[0];
+  const conjSelect = el(
+    "select",
+    { id: "conj-select", "aria-label": "Choose conjugation" },
+    CONJUGATION_PARADIGMS.map((c) => el("option", { value: c.id, text: c.title, selected: c.id === conj.id }))
+  );
+  conjSelect.addEventListener("change", () => {
+    selectedConjId = conjSelect.value;
+    renderActiveView();
+  });
+
+  const tenseSelect = el(
+    "select",
+    { id: "tense-select", "aria-label": "Choose tense" },
+    ["present", "imperfect", "future", "perfect"].map((t) =>
+      el("option", { value: t, text: t[0].toUpperCase() + t.slice(1), selected: t === selectedTense })
+    )
+  );
+  tenseSelect.addEventListener("change", () => {
+    selectedTense = tenseSelect.value;
+    renderActiveView();
+  });
+
+  const conjRows = conj.tenses[selectedTense] ?? conj.tenses.present;
+  const conjTable = el(
+    "div",
+    {
+      tabindex: "0",
+      role: "region",
+      "aria-labelledby": "conj-table-caption",
+      className: "table-wrapper",
+      style: { "--col-2": '"Latin Form"', "--col-3": '"Meaning"' },
+    },
+    [
+      el("table", { className: "paradigm-table" }, [
+        el("caption", {
+          id: "conj-table-caption",
+          text: `${conj.title} · ${selectedTense[0].toUpperCase() + selectedTense.slice(1)} Tense`,
+        }),
+        el("thead", {}, [
+          el("tr", {}, [el("th", { text: "Person" }), el("th", { text: "Latin Form" }), el("th", { text: "Meaning" })]),
+        ]),
+        el(
+          "tbody",
+          {},
+          conjRows.map((r) =>
+            el("tr", {}, [
+              el("th", { text: r.person }),
+              el("td", {}, [makeLatinWordButton(r.form)]),
+              el("td", { text: r.gloss }),
+            ])
+          )
+        ),
+      ]),
+    ]
+  );
+
+  const conjPanel = el(
+    "div",
+    { role: "tabpanel", "aria-labelledby": "gtab-conjugations", hidden: grammarTab !== "conjugations" },
+    [
+      el("div", { className: "tabpanel-inner" }, [
+        el("div", { className: "select-row" }, [
+          el("label", { for: "conj-select", text: "Verb Family:" }),
+          conjSelect,
+          el("label", { for: "tense-select", text: "Tense:" }),
+          tenseSelect,
+        ]),
+        el("p", { className: "muted-small", lang: "la", text: formatLatin(conj.pattern, state.preferences.showMacrons) }),
+        conjTable,
+      ]),
+    ]
+  );
+
+  // Ending Drills panel
+  if (drillItems.length === 0) {
+    drillItems = generateEndingDrill({ mode: drillMode, count: 6 });
+  }
+  const drillPanelInner = el("div", { className: "tabpanel-inner" });
+  const modeSel = el(
+    "select",
+    { id: "drill-mode", "aria-label": "Drill focus" },
+    [
+      ["all", "Mixed (Nouns & Verbs)"],
+      ["nouns", "Noun Cases Only"],
+      ["verbs", "Verb Tenses Only"],
+    ].map(([val, label]) => el("option", { value: val, text: label, selected: val === drillMode }))
+  );
+  const newDrillBtn = el("button", { type: "button", className: "btn btn-primary btn-sm", text: "New Drill Set" });
+  const startNewDrill = () => {
+    drillMode = modeSel.value;
+    drillItems = generateEndingDrill({ mode: drillMode, count: 6 });
+    drillIndex = 0;
+    drillScore = 0;
+    drillAnswered = false;
+    renderActiveView();
+  };
+  modeSel.addEventListener("change", startNewDrill);
+  newDrillBtn.addEventListener("click", startNewDrill);
+
+  drillPanelInner.appendChild(
+    el("div", { className: "select-row" }, [el("label", { for: "drill-mode", text: "Focus:" }), modeSel, newDrillBtn])
+  );
+
+  if (drillIndex >= drillItems.length) {
+    drillPanelInner.appendChild(
+      el("div", { className: "panel", style: { "text-align": "center" } }, [
+        el("h2", { text: `Drill Complete: ${drillScore} / ${drillItems.length}` }),
+        el("p", { className: "muted-small", text: "Keep drilling until endings feel automatic!" }),
+        (() => {
+          const again = el("button", { type: "button", className: "btn btn-primary", text: "Run Another Set" });
+          again.addEventListener("click", startNewDrill);
+          return again;
+        })(),
+      ])
+    );
+  } else {
+    const q = drillItems[drillIndex];
+    const card = el("div", { className: "panel" }, [
+      el("span", { className: "status-pill", text: `Drill ${drillIndex + 1} / ${drillItems.length}` }),
+      el("h2", { text: q.prompt, style: { "margin-top": "0.5rem" } }),
+      el("p", { className: "muted-small", text: q.clue }),
+    ]);
+    const fb = el("div");
+    const nxt = el("button", { type: "button", className: "btn btn-primary btn-sm", text: "Next →", hidden: true });
+    nxt.addEventListener("click", () => {
+      drillIndex += 1;
+      drillAnswered = false;
+      renderActiveView();
+    });
+
+    const opts = el("div", { className: "option-grid" });
+    const btns = q.options.map((o) => {
+      const b = el("button", {
+        type: "button",
+        className: "option-btn",
+        lang: "la",
+        text: formatLatin(o, state.preferences.showMacrons),
+      });
+      b.dataset.raw = o;
+      b.addEventListener("click", () => {
+        if (drillAnswered) return;
+        drillAnswered = true;
+        const ok = o === q.answer;
+        if (ok) drillScore += 1;
+        b.classList.add(ok ? "correct" : "incorrect");
+        btns.forEach((x) => {
+          x.disabled = true;
+          if (x !== b && x.dataset.raw === q.answer) x.classList.add("correct");
+        });
+        fb.replaceChildren(
+          el("div", { className: `feedback-box ${ok ? "ok" : "bad"}` }, [
+            el("strong", { text: ok ? "Correct! " : "Not quite. " }),
+            q.explanation,
+          ])
+        );
+        nxt.hidden = false;
+      });
+      return b;
+    });
+    opts.append(...btns);
+    card.append(opts, fb, nxt);
+    drillPanelInner.appendChild(card);
+  }
+
+  const drillsPanel = el(
+    "div",
+    { role: "tabpanel", "aria-labelledby": "gtab-drills", hidden: grammarTab !== "drills" },
+    [drillPanelInner]
+  );
+
+  clearAndAppend(
+    root,
+    el("section", {}, [
+      el("h1", { text: "Grammar Reference & Ending Drills" }),
+      el("p", {
+        className: "section-lead",
+        text: "Click any form in the tables to hear its pronunciation and see its stress pattern.",
+      }),
+      tablist,
+      declPanel,
+      conjPanel,
+      drillsPanel,
+    ])
+  );
+}
+
+// --- Navigation ---
+function switchView(view) {
+  activeView = view;
+  if (view === "review") {
+    reviewQueue = getDueCards(state.srsDeck);
+    reviewRevealed = false;
+  }
+  syncChrome();
+  renderActiveView();
+}
+
+function renderActiveView() {
+  const root = document.getElementById("view-root");
+  if (!root) return;
+  syncChrome();
+  switch (activeView) {
+    case "review":
+      renderReviewView(root);
+      break;
+    case "stories":
+      renderStoriesView(root);
+      break;
+    case "translate":
+      renderTranslateView(root);
+      break;
+    case "grammar":
+      renderGrammarView(root);
+      break;
+    default:
+      renderLearnView(root);
+      break;
+  }
+}
+
+// --- Settings Dialog (Modern Web Guidance: native <dialog> + closedby fallback) ---
+const settingsDialog = document.getElementById("settings-dialog");
+
+function updateSystemSchemeLabel() {
+  const lbl = document.getElementById("system-scheme-label");
+  if (!lbl) return;
+  const dark = window.matchMedia?.("(prefers-color-scheme: dark)").matches;
+  lbl.textContent = `System default (currently ${dark ? "dark" : "light"})`;
+}
+
+function openSettingsDialog() {
+  if (!settingsDialog) return;
+  const form = document.getElementById("settings-form");
+  if (form) {
+    const tradInput = form.querySelector(`input[name="tradition"][value="${state.preferences.tradition}"]`);
+    if (tradInput) tradInput.checked = true;
+    const macInput = document.getElementById("setting-macrons");
+    if (macInput) macInput.checked = Boolean(state.preferences.showMacrons);
+    const scheme = getStoredColorScheme();
+    const schemeInput = form.querySelector(`input[name="color-scheme"][value="${scheme}"]`);
+    if (schemeInput) schemeInput.checked = true;
+    const keyInput = document.getElementById("gemini-key-input");
+    if (keyInput) keyInput.value = getGeminiApiKey();
+  }
+  updateSystemSchemeLabel();
+  if (typeof settingsDialog.showModal === "function") {
+    settingsDialog.showModal();
+  } else {
+    settingsDialog.setAttribute("open", "");
+  }
+}
+
+function setupEventListeners() {
+  // Delegated click handler for ANY Latin word across the entire app
+  document.addEventListener("click", (e) => {
+    const wordBtn = e.target.closest?.("[data-latin-word]");
+    if (!wordBtn) return;
+    const rawWord = wordBtn.dataset.latinWord;
+    if (!rawWord) return;
+    wordBtn.classList.add("speaking");
+    window.setTimeout(() => wordBtn.classList.remove("speaking"), 700);
+    renderInspector(rawWord, null, 0.92, true);
+  });
+
+  // Primary navigation
+  document.querySelectorAll(".nav-btn[data-view]").forEach((btn) => {
+    btn.addEventListener("click", () => switchView(btn.dataset.view));
+  });
+
+  // Header toggles
+  document.getElementById("tradition-toggle")?.addEventListener("click", () => {
+    state.preferences.tradition = state.preferences.tradition === "classical" ? "ecclesiastical" : "classical";
+    saveState(state);
+    syncChrome();
+    if (inspectorWordRaw && (inspectorEl?.matches?.(":popover-open") || inspectorEl?.hasAttribute("data-open"))) {
+      renderInspector(inspectorWordRaw, inspectorCustomEntry, 0.92, false);
+    }
+    showToast({
+      message: `Pronunciation set to ${state.preferences.tradition === "classical" ? "Classical Restored" : "Ecclesiastical"}.`,
+      type: "info",
+      timeoutMs: 2600,
+    });
+  });
+
+  document.getElementById("macron-toggle")?.addEventListener("click", () => {
+    state.preferences.showMacrons = !state.preferences.showMacrons;
+    saveState(state);
+    renderActiveView();
+    if (inspectorWordRaw && (inspectorEl?.matches?.(":popover-open") || inspectorEl?.hasAttribute("data-open"))) {
+      renderInspector(inspectorWordRaw, inspectorCustomEntry, 0.92, false);
+    }
+  });
+
+  // Inspector controls
+  document.getElementById("inspector-close")?.addEventListener("click", hideInspectorPopover);
+  document.getElementById("inspector-listen")?.addEventListener("click", () => {
+    if (inspectorWordRaw) speakLatinWord(inspectorWordRaw, state.preferences.tradition, 0.95);
+  });
+  document.getElementById("inspector-slow")?.addEventListener("click", () => {
+    if (inspectorWordRaw) speakLatinWord(inspectorWordRaw, state.preferences.tradition, 0.62);
+  });
+  document.getElementById("insp-classical-btn")?.addEventListener("click", () => {
+    state.preferences.tradition = "classical";
+    saveState(state);
+    syncChrome();
+    if (inspectorWordRaw) renderInspector(inspectorWordRaw, inspectorCustomEntry, 0.92, true);
+  });
+  document.getElementById("insp-ecclesiastical-btn")?.addEventListener("click", () => {
+    state.preferences.tradition = "ecclesiastical";
+    saveState(state);
+    syncChrome();
+    if (inspectorWordRaw) renderInspector(inspectorWordRaw, inspectorCustomEntry, 0.92, true);
+  });
+  document.getElementById("inspector-srs-btn")?.addEventListener("click", () => {
+    if (!inspectorEntry) return;
+    ensureWordCard(state.srsDeck, inspectorEntry, 0);
+    saveState(state);
+    syncChrome();
+    const srsBtn = document.getElementById("inspector-srs-btn");
+    if (srsBtn) {
+      srsBtn.disabled = true;
+      srsBtn.textContent = "In Review Deck ✓";
+    }
+    showToast({ message: `Added “${inspectorEntry.latin}” to your review deck.`, type: "success" });
+  });
+
+  // Settings modal triggers & handlers
+  document.getElementById("settings-btn")?.addEventListener("click", openSettingsDialog);
+  document.getElementById("footer-settings-btn")?.addEventListener("click", openSettingsDialog);
+
+  document.getElementById("test-audio-btn")?.addEventListener("click", () => {
+    const res = speakLatinWord("salvē", state.preferences.tradition, 0.9);
+    const status = document.getElementById("test-audio-status");
+    if (status) {
+      status.textContent =
+        res.method === "speech"
+          ? `Spoke via ${res.voiceName}`
+          : res.method === "cadence"
+            ? "Played stress-cadence tone (no TTS voice detected)"
+            : "Visual guide only";
+    }
+  });
+
+  document.getElementById("clear-gemini-key-btn")?.addEventListener("click", () => {
+    const input = document.getElementById("gemini-key-input");
+    if (input) input.value = "";
+    setGeminiApiKey("");
+    showToast({ message: "Gemini API key cleared from browser storage.", type: "info" });
+  });
+
+  document.getElementById("save-settings-btn")?.addEventListener("click", () => {
+    const form = document.getElementById("settings-form");
+    if (form) {
+      const trad = form.querySelector('input[name="tradition"]:checked')?.value || "classical";
+      const mac = Boolean(document.getElementById("setting-macrons")?.checked);
+      const scheme = form.querySelector('input[name="color-scheme"]:checked')?.value || "system";
+      const key = document.getElementById("gemini-key-input")?.value ?? "";
+
+      state.preferences.tradition = trad;
+      state.preferences.showMacrons = mac;
+      saveState(state);
+      applyColorScheme(scheme);
+      setGeminiApiKey(key);
+    }
+    settingsDialog?.close("save");
+    renderActiveView();
+    showToast({ message: "Settings saved.", type: "success", timeoutMs: 2600 });
+  });
+
+  // Clear stale returnValue on dialog close
+  settingsDialog?.addEventListener("close", () => {
+    settingsDialog.returnValue = "";
+  });
+
+  // Mandatory fallback for browsers without <dialog closedby="any">
+  if (settingsDialog && !("closedBy" in HTMLDialogElement.prototype)) {
+    let pressedOutside = false;
+    const isOutside = (ev) => {
+      const r = settingsDialog.getBoundingClientRect();
+      return ev.clientX < r.left || ev.clientX > r.right || ev.clientY < r.top || ev.clientY > r.bottom;
+    };
+    settingsDialog.addEventListener("pointerdown", (ev) => {
+      pressedOutside = isOutside(ev);
+    });
+    settingsDialog.addEventListener("pointerup", (ev) => {
+      if (pressedOutside && isOutside(ev)) settingsDialog.close();
+    });
+  }
+
+  // Keep OS theme & cross-tab color scheme changes live
+  window.matchMedia?.("(prefers-color-scheme: dark)").addEventListener?.("change", updateSystemSchemeLabel);
+  window.addEventListener("storage", (ev) => {
+    if (ev.key === "latin_color_scheme") {
+      applyColorScheme(ev.newValue || "system");
+    }
+  });
+}
+
+// --- Boot ---
+setupEventListeners();
+syncChrome();
+renderActiveView();
+initVersionChecker(APP_VERSION);

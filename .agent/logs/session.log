@@ -9,3 +9,21 @@ Decisions and actions:
 - Scaffolded multi-platform layout (common/, platforms/, gitignored dist/) per $MULTI_PLATFORM_LAYOUT.
 - Added canonical VERSION (0.1.0) and README.md documenting bug tracker https://github.com/stevenhollett/latin_lessons/issues per $RELEASE_VERSION and $BUG_REPORTING.
 - Created private GitHub repository stevenhollett/latin_lessons, configured origin remote, and pushed main per $INIT_REPO and $AUTO_PUSH.
+
+[2026-12-26] Session — Build Lingua Latīna web app (v0.2.0)
+Prompt:
+- "The purpose of this project is to build a web app that helps me learn latin from scratch. Some features that I want: click on any latin word to get the pronunciation; translate any word into latin; free to add useful features; integrate regular review into the lessons; idk what else to ask for right now"
+
+Clarified decisions:
+- Pronunciation: Classical Restored by default with an instant Ecclesiastical toggle.
+- Translation & Audio: Local-first offline lexicon + morphology parser + optional user-provided Gemini API key in Settings (gemini-helium via v1/interactions REST API).
+- Stack: Vanilla ES Modules + modern HTML/CSS with zero framework dependencies and Node build/dev server.
+- Extra features: Graded mini-stories & dialogues, SM-2 spaced-repetition review woven into lessons + daily queue, interactive declension/conjugation tables & ending drills, macron toggle & English derivatives.
+
+Actions and verification:
+- Created shared core modules in common/: phonetics.js, lexicon.js, paradigms.js, srs.js, curriculum.js, stories.js.
+- Created web UI in platforms/web/: index.html, styles/main.css, js/storage.js, js/audio.js, js/notifications.js, js/gemini.js, js/app.js.
+- Added scripts/build.mjs (assembles dist/web/ and version.json), scripts/serve.mjs, package.json, and 4 test suites in tests/.
+- Removed placeholder common/.gitkeep and platforms/.gitkeep; added node_modules/ to .gitignore.
+- Bumped VERSION, package.json, README.md badge, and dist/web/version.json to 0.2.0.
+- Fixed verb boost for "to <verb>" translator queries, added missing "optimus" lemma for Story 4, and verified 15/15 passing tests plus 0 missing story words.
