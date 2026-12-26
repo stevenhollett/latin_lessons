@@ -1,0 +1,11 @@
+[2026-12-26] Session — Initialize latin_lessons repository
+Prompt:
+- "Import the origin of d:\agents as a submodule.  It has project instructions.  Initialize this project."
+
+Decisions and actions:
+- Initialized git repository on branch main in d:\latin_lessons and created empty .gitignore ("Initial commit") per $INIT_REPO.
+- Added upstream git@github.com:stevenhollett/agents.git as .agents-rules submodule tracking latest main (v1.15.0) per $LATEST_AGENTS.
+- Copied and customized root AGENTS.md for latin_lessons while preserving upstream v1.15.0 rules.
+- Scaffolded multi-platform layout (common/, platforms/, gitignored dist/) per $MULTI_PLATFORM_LAYOUT.
+- Added canonical VERSION (0.1.0) and README.md documenting bug tracker https://github.com/stevenhollett/latin_lessons/issues per $RELEASE_VERSION and $BUG_REPORTING.
+- Created private GitHub repository stevenhollett/latin_lessons, configured origin remote, and pushed main per $INIT_REPO and $AUTO_PUSH.
