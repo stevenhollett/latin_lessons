@@ -1040,6 +1040,8 @@ table.paradigm-table tbody th {
 
 /* Word Inspector Popover */
 .word-inspector {
+  position: fixed;
+  z-index: 80;
   margin: 0;
   inset: auto 1rem 1rem auto;
   inline-size: min(410px, calc(100vw - 2rem));

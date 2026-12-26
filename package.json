@@ -1,6 +1,6 @@
 {
   "name": "latin_lessons",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "description": "Interactive web application for learning Classical and Ecclesiastical Latin from scratch.",
   "type": "module",

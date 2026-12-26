@@ -589,8 +589,8 @@ function renderLessonQuiz(root) {
     grid.append(...btns);
     panel.appendChild(grid);
   } else if (current.type === "word-bank") {
-    const zone = el("div", { className: "word-bank-zone", aria-label: "Selected words" });
-    const pool = el("div", { className: "word-bank-pool", aria-label: "Available words" });
+    const zone = el("div", { className: "word-bank-zone", "aria-label": "Selected words" });
+    const pool = el("div", { className: "word-bank-pool", "aria-label": "Available words" });
     const checkBtn = el("button", { type: "button", className: "btn btn-primary", text: "Check Answer" });
     const resetBtn = el("button", { type: "button", className: "btn btn-secondary", text: "Clear" });
 
