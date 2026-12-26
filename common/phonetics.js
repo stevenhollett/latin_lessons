@@ -197,7 +197,7 @@ function analyzeSegments(rawWord) {
 export function syllabifyLatin(rawWord) {
   const { clean, units } = analyzeSegments(rawWord);
   if (!clean || units.length === 0) {
-    return { word: "", syllables: [], stressedIndex: 0 };
+    return { word: "", syllables: [], stressedIndex: 0, syllableUnitSlices: [] };
   }
 
   const vowelIndices = [];
@@ -205,12 +205,8 @@ export function syllabifyLatin(rawWord) {
     if (units[i].type === "vowel") vowelIndices.push(i);
   }
 
-  if (vowelIndices.length === 0) {
-    return { word: clean, syllables: [clean], stressedIndex: 0 };
-  }
-
-  if (vowelIndices.length === 1) {
-    return { word: clean, syllables: [clean], stressedIndex: 0 };
+  if (vowelIndices.length <= 1) {
+    return { word: clean, syllables: [clean], stressedIndex: 0, syllableUnitSlices: [units] };
   }
 
   // Split points in units array (start index of each syllable after the first)
@@ -289,6 +285,10 @@ function renderSyllablePhonetics(slice, nextSlice, prevSyllableLast, tradition) 
   let ipa = "";
   let guide = "";
   let tts = "";
+
+  if (!Array.isArray(slice) || slice.length === 0) {
+    return { ipa, guide, tts };
+  }
 
   for (let i = 0; i < slice.length; i += 1) {
     const u = slice[i];

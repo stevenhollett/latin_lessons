@@ -1,5 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { LESSONS } from "../common/curriculum.js";
+import { LEXICON } from "../common/lexicon.js";
+import { CONJUGATION_PARADIGMS, DECLENSION_PARADIGMS } from "../common/paradigms.js";
 import {
   formatLatin,
   pronounceLatin,
@@ -7,6 +10,7 @@ import {
   syllabifyLatin,
   tokenizeLatinPassage,
 } from "../common/phonetics.js";
+import { STORIES } from "../common/stories.js";
 
 test("stripMacrons and formatLatin toggle vowel marks cleanly", () => {
   assert.equal(stripMacrons("Vēnī, vīdī, vīcī!"), "Veni, vidi, vici!");
@@ -65,4 +69,52 @@ test("tokenizeLatinPassage preserves punctuation and isolates clickable Latin wo
   const words = tokens.filter((t) => t.type === "word").map((t) => t.value);
   assert.deepEqual(words, ["Salvē", "Mārce", "Estne", "aquā"]);
   assert.equal(tokens.map((t) => t.value).join(""), "Salvē, Mārce! Estne aquā?");
+});
+
+test("single-syllable and zero-vowel inputs produce valid pronunciation without throwing", () => {
+  const monosyllables = ["et", "nōn", "tū", "sum", "est", "rēx", "nox", "cui", "spqr"];
+  for (const word of monosyllables) {
+    for (const mode of ["classical", "ecclesiastical"]) {
+      const p = pronounceLatin(word, mode);
+      assert.equal(p.word, word);
+      assert.ok(p.syllableParts.length === 1);
+      assert.ok(p.ipa.startsWith("[") && p.ipa.endsWith("]") && p.ipa.length > 2);
+      assert.ok(p.guide.length > 0);
+    }
+  }
+
+  assert.equal(pronounceLatin("et", "classical").ipa, "[ɛt]");
+  assert.equal(pronounceLatin("nōn", "classical").ipa, "[noːn]");
+  assert.equal(pronounceLatin("tū", "classical").ipa, "[tuː]");
+  assert.equal(pronounceLatin("", "classical").ipa, "[]");
+});
+
+test("pronounceLatin succeeds on every word token across the entire app corpus", () => {
+  const allWords = new Set();
+  for (const e of LEXICON) {
+    allWords.add(e.latin);
+    for (const t of tokenizeLatinPassage(e.citation || "")) if (t.type === "word") allWords.add(t.value);
+    for (const t of tokenizeLatinPassage(e.example || "")) if (t.type === "word") allWords.add(t.value);
+  }
+  for (const l of LESSONS) {
+    for (const ex of l.exercises) {
+      for (const t of tokenizeLatinPassage(ex.displayLatin || "")) if (t.type === "word") allWords.add(t.value);
+      for (const opt of ex.options || []) for (const t of tokenizeLatinPassage(opt)) if (t.type === "word") allWords.add(t.value);
+      for (const tok of ex.tokens || []) allWords.add(tok);
+    }
+  }
+  for (const s of STORIES) {
+    for (const t of tokenizeLatinPassage(s.title)) if (t.type === "word") allWords.add(t.value);
+    for (const line of s.lines) for (const t of tokenizeLatinPassage(line.latin)) if (t.type === "word") allWords.add(t.value);
+  }
+  for (const d of DECLENSION_PARADIGMS) for (const r of d.rows) { allWords.add(r.singular); allWords.add(r.plural); }
+  for (const c of CONJUGATION_PARADIGMS) for (const rows of Object.values(c.tenses)) for (const r of rows) allWords.add(r.form);
+
+  assert.ok(allWords.size >= 1000, `Expected broad corpus, got ${allWords.size}`);
+  for (const word of allWords) {
+    for (const mode of ["classical", "ecclesiastical"]) {
+      const p = pronounceLatin(word, mode);
+      assert.ok(p.ipa.startsWith("[") && p.ipa.endsWith("]"), `Invalid IPA for ${word} (${mode})`);
+    }
+  }
 });

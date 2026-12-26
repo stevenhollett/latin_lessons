@@ -41,3 +41,16 @@ Actions and verification:
 - Bumped version from 0.2.0 to 0.2.1 across VERSION, package.json, README.md, and dist/web/version.json.
 - Added node --check syntax check across all source and built JS/MJS files to tests/web_bundle.test.mjs.
 - Verified npm test (16/16 passing) and live browser click-through on http://127.0.0.1:4174 (all 7 checks passed, 0 console errors: home cards, Lesson 1 + salvē word inspector, Classical/Ecclesiastical toggle, all 5 exercises incl. word-bank, Translate 'water' -> aqua, Grammar declension table, and Settings modal open/close).
+
+[2026-12-26] Session — Fix phonetics.js TypeError on single-syllable words (v0.2.2)
+Prompt:
+- "phonetics.js:293 Uncaught TypeError: Cannot read properties of undefined (reading 'length') at renderSyllablePhonetics..."
+
+Root cause:
+- syllabifyLatin returned early for 0-vowel and 1-syllable words without syllableUnitSlices, causing renderSyllablePhonetics(undefined, ...) to throw when clicking monosyllables such as et, nōn, tū, sum, est, and rēx.
+
+Actions and verification:
+- Added syllableUnitSlices to early returns in syllabifyLatin and added a defensive empty-slice guard in renderSyllablePhonetics (common/phonetics.js).
+- Added unit tests for single-syllable/zero-vowel words and a full-corpus sweep over all 1,250+ app word tokens in tests/phonetics.test.mjs.
+- Bumped version from 0.2.1 to 0.2.2 across VERSION, package.json, README.md, tests/web_bundle.test.mjs, and rebuilt dist/web/version.json.
+- Verified npm test (18/18 passing) and live browser checks on persistent http://127.0.0.1:4174 (et [ɛt], nōn [noːn], tū [tuː], salvē [ˈsal.weː], rēx [reːks], sum [sʊm], est [ɛst]; 0 console errors).
