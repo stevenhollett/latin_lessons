@@ -172,8 +172,12 @@
 
       <fieldset class="settings-group">
         <legend>Audio Check</legend>
+        <label class="field-label" for="setting-voice">Speech Voice</label>
+        <select id="setting-voice" name="voiceURI">
+          <option value="auto">Auto (Best Latin Phonetics — Italian / Spanish / English)</option>
+        </select>
         <div class="inline-actions">
-          <button type="button" id="test-audio-btn" class="btn btn-secondary btn-sm">Test Pronunciation (“Salvē, Rōma!”)</button>
+          <button type="button" id="test-audio-btn" class="btn btn-secondary btn-sm">Test Pronunciation (“Salvē!”)</button>
           <span id="test-audio-status" class="muted-small"></span>
         </div>
       </fieldset>

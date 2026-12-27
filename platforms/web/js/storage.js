@@ -19,6 +19,7 @@ export function createDefaultState() {
     preferences: {
       tradition: "classical",
       showMacrons: true,
+      voiceURI: "auto",
     },
   };
 }

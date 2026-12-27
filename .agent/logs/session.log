@@ -54,3 +54,21 @@ Actions and verification:
 - Added unit tests for single-syllable/zero-vowel words and a full-corpus sweep over all 1,250+ app word tokens in tests/phonetics.test.mjs.
 - Bumped version from 0.2.1 to 0.2.2 across VERSION, package.json, README.md, tests/web_bundle.test.mjs, and rebuilt dist/web/version.json.
 - Verified npm test (18/18 passing) and live browser checks on persistent http://127.0.0.1:4174 (et [ɛt], nōn [noːn], tū [tuː], salvē [ˈsal.weː], rēx [reːks], sum [sʊm], est [ɛst]; 0 console errors).
+
+[2026-12-26] Session — Fix Classical pronunciation TTS transduction and Sound Guides (v0.2.3)
+Prompt:
+- "I'm concerned about the classical pronunciation - it seems wrong.  For example, should \"ita\" and \"et\" have 4 syllables each?"
+
+Root cause:
+- common/phonetics.js produced one English-style ttsRespelling inserting "h" after short vowels ("ihta", "eht").
+- platforms/web/js/audio.js preferred Romance voices (es-ES / it-IT) for Classical Latin and fed those illegal clusters to them, causing Spanish/Italian TTS to spell out the letter 'h' ("hache"/"acca", 2 syllables each -> 4 syllables for "ita" and "et").
+- English SAPI voices also mispronounced raw/hyphenated spellings ("et" -> "E.T.", "keyesar" -> "key-eezer", "grahtihahs" -> "groddy-caws").
+- Bonus UI fix: CASE_NOTES in common/paradigms.js mixed Latin and English in one string, making English glosses clickable as Latin.
+
+Actions and verification:
+- Rebuilt common/phonetics.js with voice-language-matched TTS transduction (tts.la, tts.it, tts.es, tts.en) and accurate Classical Sound Guides (e.g., Caesar -> KAI-sar, ita -> IH-tah, et -> et, grātiās -> GRAH-tih-ahs).
+- Updated platforms/web/js/audio.js to prefer la -> it -> es -> en, select the matching tts field, and expose listAvailableVoices() for the new Speech Voice selector (#setting-voice) in Settings (storage.js, index.html, app.js).
+- Separated exampleLatin / exampleEnglish in common/paradigms.js and app.js so English glosses in Grammar are plain text.
+- Fixed edge cases caught by tests ("Please" mid-word "ahs" rule and triple-s "grahteeosss" -> "grahteeoss").
+- Bumped version from 0.2.2 to 0.2.3 across VERSION, package.json, README.md, tests/web_bundle.test.mjs, and rebuilt dist/web/version.json.
+- Verified npm test (18/18 passing, including corpus invariants for tts.it/tts.es/tts.en), SAPI5 verify_v023.wav audio playback (all 16 words clean), and live browser verification on http://127.0.0.1:4174 (0 console errors).

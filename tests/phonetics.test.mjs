@@ -89,7 +89,31 @@ test("single-syllable and zero-vowel inputs produce valid pronunciation without 
   assert.equal(pronounceLatin("", "classical").ipa, "[]");
 });
 
-test("pronounceLatin succeeds on every word token across the entire app corpus", () => {
+test("pronounceLatin emits clean voice-language-matched TTS strings with no h-spelling clusters", () => {
+  const ita = pronounceLatin("ita", "classical");
+  assert.deepEqual(ita.syllables, ["i", "ta"]);
+  assert.equal(ita.guide, "IH-tah");
+  assert.equal(ita.tts.it, "ìta");
+  assert.equal(ita.tts.es, "íta");
+  assert.equal(ita.tts.en, "it tah");
+
+  const et = pronounceLatin("et", "classical");
+  assert.deepEqual(et.syllables, ["et"]);
+  assert.equal(et.guide, "et");
+  assert.equal(et.tts.it, "et");
+  assert.equal(et.tts.es, "et");
+  assert.equal(et.tts.en, "ette");
+
+  const caesar = pronounceLatin("Caesar", "classical");
+  assert.equal(caesar.guide, "KAI-sar");
+  assert.equal(caesar.tts.it, "càisar");
+  assert.equal(caesar.tts.es, "cáisar");
+  assert.equal(caesar.tts.en, "kaisar");
+
+  const puellaEs = pronounceLatin("puella", "classical");
+  assert.equal(puellaEs.tts.es, "puéla");
+  assert.equal(puellaEs.tts.it, "puèlla");
+
   const allWords = new Set();
   for (const e of LEXICON) {
     allWords.add(e.latin);
@@ -115,6 +139,21 @@ test("pronounceLatin succeeds on every word token across the entire app corpus",
     for (const mode of ["classical", "ecclesiastical"]) {
       const p = pronounceLatin(word, mode);
       assert.ok(p.ipa.startsWith("[") && p.ipa.endsWith("]"), `Invalid IPA for ${word} (${mode})`);
+      assert.doesNotMatch(
+        p.tts.it,
+        /[aeiouàèéìòóùáíú]h[bcdfghjklmnpqrstvwxz]/i,
+        `Illegal vowel+h+consonant in tts.it for ${word} (${mode}): ${p.tts.it}`
+      );
+      assert.doesNotMatch(
+        p.tts.es,
+        /[aeiouàèéìòóùáíú]h[bcdfghjklmnpqrstvwxz]/i,
+        `Illegal vowel+h+consonant in tts.es for ${word} (${mode}): ${p.tts.es}`
+      );
+      assert.doesNotMatch(
+        p.tts.en,
+        /ihta|eht|ahs|-/i,
+        `Problematic English TTS fragment for ${word} (${mode}): ${p.tts.en}`
+      );
     }
   }
 });

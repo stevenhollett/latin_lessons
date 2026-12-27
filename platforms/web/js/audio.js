@@ -1,19 +1,33 @@
 /**
  * Browser pronunciation audio engine:
- * Prefers Web Speech API with best phonetic voice (la / it-IT / es-ES / default),
- * and gracefully falls back to a Web Audio syllable-stress cadence cue when no voices exist.
+ * Matches each voice's language orthography (la / it / es / en) so Romance TTS voices
+ * never spell out English respelling clusters like "ihta" or "eht", and falls back to
+ * a Web Audio syllable-stress cadence cue when no voices exist.
  */
 
 import { pronounceLatin } from "../../../common/phonetics.js";
 
 let audioCtx = null;
 
-function pickVoice(voices, tradition) {
+export function listAvailableVoices() {
+  if (typeof window === "undefined" || !("speechSynthesis" in window)) return [];
+  try {
+    return window.speechSynthesis.getVoices() || [];
+  } catch {
+    return [];
+  }
+}
+
+function pickVoice(voices, tradition, preferredVoiceURI = "auto") {
   if (!voices || voices.length === 0) return null;
-  const preferredLangs =
-    tradition === "ecclesiastical"
-      ? ["la", "it-IT", "it", "es-ES", "en-US"]
-      : ["la", "es-ES", "it-IT", "en-US", "en-GB"];
+
+  if (preferredVoiceURI && preferredVoiceURI !== "auto") {
+    const manual = voices.find((v) => v.voiceURI === preferredVoiceURI || v.name === preferredVoiceURI);
+    if (manual) return manual;
+  }
+
+  // Prefer Latin -> Italian -> Spanish -> English for both traditions so pure 5 vowels are preserved.
+  const preferredLangs = ["la", "it-IT", "it", "es-ES", "es-MX", "es", "en-US", "en-GB", "en"];
 
   for (const lang of preferredLangs) {
     const exact = voices.find((v) => v.lang?.toLowerCase() === lang.toLowerCase());
@@ -22,6 +36,16 @@ function pickVoice(voices, tradition) {
     if (prefix) return prefix;
   }
   return voices[0];
+}
+
+function selectTextForVoice(voiceLang, phonetic) {
+  const lang = String(voiceLang || "").toLowerCase();
+  if (lang.startsWith("la")) return phonetic.tts.la;
+  if (lang.startsWith("it")) return phonetic.tts.it;
+  if (lang.startsWith("es")) return phonetic.tts.es;
+  if (lang.startsWith("en")) return phonetic.tts.en;
+  if (/^(pt|fr|ro|ca)/.test(lang)) return phonetic.tts.it;
+  return phonetic.tts.en;
 }
 
 function playSyllableCadence(phonetic, rate = 0.9) {
@@ -60,26 +84,23 @@ function playSyllableCadence(phonetic, rate = 0.9) {
   }
 }
 
-export function speakLatinWord(rawWord, tradition = "classical", rate = 0.92) {
+export function speakLatinWord(rawWord, tradition = "classical", rate = 0.92, preferredVoiceURI = "auto") {
   const phonetic = pronounceLatin(rawWord, tradition);
-  if (!phonetic.word) return { method: "visual", phonetic };
+  if (!phonetic.word) return { method: "visual", spokenText: "", phonetic };
 
   if ("speechSynthesis" in window && typeof SpeechSynthesisUtterance === "function") {
     try {
       const voices = window.speechSynthesis.getVoices();
-      const chosen = pickVoice(voices, tradition);
+      const chosen = pickVoice(voices, tradition, preferredVoiceURI);
       if (chosen) {
         window.speechSynthesis.cancel();
-        const useRaw =
-          tradition === "ecclesiastical" && /^it/i.test(chosen.lang)
-            ? phonetic.word
-            : phonetic.ttsRespelling;
-        const utter = new SpeechSynthesisUtterance(useRaw);
+        const spokenText = selectTextForVoice(chosen.lang, phonetic);
+        const utter = new SpeechSynthesisUtterance(spokenText);
         utter.voice = chosen;
-        utter.lang = chosen.lang || phonetic.ttsLang;
+        utter.lang = chosen.lang;
         utter.rate = Math.max(0.55, Math.min(1.2, rate));
         window.speechSynthesis.speak(utter);
-        return { method: "speech", voiceName: chosen.name, phonetic };
+        return { method: "speech", voiceName: chosen.name, spokenText, phonetic };
       }
     } catch {
       // Fall through to cadence tone
@@ -87,7 +108,7 @@ export function speakLatinWord(rawWord, tradition = "classical", rate = 0.92) {
   }
 
   const played = playSyllableCadence(phonetic, rate);
-  return { method: played ? "cadence" : "visual", phonetic };
+  return { method: played ? "cadence" : "visual", spokenText: phonetic.tts.it, phonetic };
 }
 
 // Warm up voices list asynchronously where browsers support it

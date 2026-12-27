@@ -42,7 +42,7 @@ import {
   saveState,
   setGeminiApiKey,
 } from "./storage.js";
-import { speakLatinWord } from "./audio.js";
+import { listAvailableVoices, speakLatinWord } from "./audio.js";
 import { initVersionChecker, showToast } from "./notifications.js";
 import { translateWithGemini } from "./gemini.js";
 
@@ -317,11 +317,11 @@ function renderInspector(rawWord, customEntry = null, speakRate = 0.92, autoSpea
 
   const audioNote = document.getElementById("inspector-audio-note");
   if (autoSpeak) {
-    const res = speakLatinWord(rawWord, tradition, speakRate);
+    const res = speakLatinWord(rawWord, tradition, speakRate, state.preferences.voiceURI);
     if (audioNote) {
       audioNote.textContent =
         res.method === "speech"
-          ? `Voice: ${res.voiceName}`
+          ? `Voice: ${res.voiceName} (${res.spokenText})`
           : res.method === "cadence"
             ? "Playing syllable-stress cadence tone"
             : "Phonetic guide ready";
@@ -814,7 +814,7 @@ function renderReviewView(root) {
   ]);
 
   const listenBtn = el("button", { type: "button", className: "btn btn-secondary btn-sm", text: "🔊 Pronounce" });
-  listenBtn.addEventListener("click", () => speakLatinWord(card.latin, state.preferences.tradition));
+  listenBtn.addEventListener("click", () => speakLatinWord(card.latin, state.preferences.tradition, 0.92, state.preferences.voiceURI));
   flashcard.appendChild(el("div", { style: { "margin-top": "0.5rem" } }, [listenBtn]));
 
   if (!reviewRevealed) {
@@ -1301,7 +1301,10 @@ function renderGrammarView(root) {
           CASE_NOTES.map((c) =>
             el("div", { className: "highlight-item" }, [
               el("h3", { text: `${c.name} (${c.short})` }),
-              el("p", { text: `${c.role} — ` }, [renderClickablePassage(c.example)]),
+              el("p", { text: `${c.role} — ` }, [
+                renderClickablePassage(c.exampleLatin || c.example),
+                c.exampleEnglish ? document.createTextNode(` (${c.exampleEnglish})`) : null,
+              ]),
             ])
           )
         ),
@@ -1549,6 +1552,25 @@ function openSettingsDialog() {
     if (tradInput) tradInput.checked = true;
     const macInput = document.getElementById("setting-macrons");
     if (macInput) macInput.checked = Boolean(state.preferences.showMacrons);
+    const voiceSelect = document.getElementById("setting-voice");
+    if (voiceSelect) {
+      const voices = listAvailableVoices();
+      const autoOpt = el("option", {
+        value: "auto",
+        text: "Auto (Best Latin Phonetics — Italian / Spanish / English)",
+      });
+      voiceSelect.replaceChildren(
+        autoOpt,
+        ...voices.map((v) =>
+          el("option", {
+            value: v.voiceURI || v.name,
+            text: `${v.name} (${v.lang})`,
+          })
+        )
+      );
+      voiceSelect.value = state.preferences.voiceURI || "auto";
+      if (!voiceSelect.value) voiceSelect.value = "auto";
+    }
     const scheme = getStoredColorScheme();
     const schemeInput = form.querySelector(`input[name="color-scheme"][value="${scheme}"]`);
     if (schemeInput) schemeInput.checked = true;
@@ -1607,10 +1629,10 @@ function setupEventListeners() {
   // Inspector controls
   document.getElementById("inspector-close")?.addEventListener("click", hideInspectorPopover);
   document.getElementById("inspector-listen")?.addEventListener("click", () => {
-    if (inspectorWordRaw) speakLatinWord(inspectorWordRaw, state.preferences.tradition, 0.95);
+    if (inspectorWordRaw) speakLatinWord(inspectorWordRaw, state.preferences.tradition, 0.95, state.preferences.voiceURI);
   });
   document.getElementById("inspector-slow")?.addEventListener("click", () => {
-    if (inspectorWordRaw) speakLatinWord(inspectorWordRaw, state.preferences.tradition, 0.62);
+    if (inspectorWordRaw) speakLatinWord(inspectorWordRaw, state.preferences.tradition, 0.62, state.preferences.voiceURI);
   });
   document.getElementById("insp-classical-btn")?.addEventListener("click", () => {
     state.preferences.tradition = "classical";
@@ -1642,12 +1664,13 @@ function setupEventListeners() {
   document.getElementById("footer-settings-btn")?.addEventListener("click", openSettingsDialog);
 
   document.getElementById("test-audio-btn")?.addEventListener("click", () => {
-    const res = speakLatinWord("salvē", state.preferences.tradition, 0.9);
+    const voiceChoice = document.getElementById("setting-voice")?.value || state.preferences.voiceURI;
+    const res = speakLatinWord("salvē", state.preferences.tradition, 0.9, voiceChoice);
     const status = document.getElementById("test-audio-status");
     if (status) {
       status.textContent =
         res.method === "speech"
-          ? `Spoke via ${res.voiceName}`
+          ? `Spoke “${res.spokenText}” via ${res.voiceName}`
           : res.method === "cadence"
             ? "Played stress-cadence tone (no TTS voice detected)"
             : "Visual guide only";
@@ -1666,11 +1689,13 @@ function setupEventListeners() {
     if (form) {
       const trad = form.querySelector('input[name="tradition"]:checked')?.value || "classical";
       const mac = Boolean(document.getElementById("setting-macrons")?.checked);
+      const voiceURI = document.getElementById("setting-voice")?.value || "auto";
       const scheme = form.querySelector('input[name="color-scheme"]:checked')?.value || "system";
       const key = document.getElementById("gemini-key-input")?.value ?? "";
 
       state.preferences.tradition = trad;
       state.preferences.showMacrons = mac;
+      state.preferences.voiceURI = voiceURI;
       saveState(state);
       applyColorScheme(scheme);
       setGeminiApiKey(key);

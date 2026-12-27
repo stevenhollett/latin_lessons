@@ -281,144 +281,275 @@ export function syllabifyLatin(rawWord) {
   };
 }
 
-function renderSyllablePhonetics(slice, nextSlice, prevSyllableLast, tradition) {
+const IT_STRESS_GRAVE = { a: "à", e: "è", i: "ì", o: "ò", u: "ù", y: "ì" };
+const IT_STRESS_ACUTE = { e: "é", o: "ó" };
+const ES_STRESS_ACUTE = { a: "á", e: "é", i: "í", o: "ó", u: "ú", y: "í" };
+
+const EN_TTS_OVERRIDES = {
+  shared: {
+    et: "ette",
+    ita: "it tah",
+    non: "known",
+    sum: "soom",
+    sunt: "soont",
+    tu: "too",
+    ego: "eggo",
+    is: "iss",
+    es: "ess",
+    est: "est",
+    ad: "ahd",
+    ab: "ahb",
+    a: "ah",
+    ex: "eks",
+    cum: "koom",
+  },
+  classical: {
+    e: "ay",
+    sine: "sinnay",
+    mare: "mahray",
+    salve: "sahlway",
+    vale: "wahlay",
+    veni: "waynee",
+    vidi: "weedee",
+    vici: "weekee",
+  },
+  ecclesiastical: {
+    e: "eh",
+    sine: "seeneh",
+    mare: "mahreh",
+    salve: "sahlveh",
+    vale: "vahleh",
+    veni: "vehnee",
+    vidi: "veedee",
+    vici: "veechee",
+  },
+};
+
+function isFrontVowelUnit(unit, afterUnit) {
+  if (!unit || unit.type !== "vowel") return false;
+  if (unit.isDiphthong) return unit.lower === "ae" || unit.lower === "oe";
+  return unit.base === "e" || unit.base === "i" || unit.base === "y";
+}
+
+function accentItalianVowel(text, isLong) {
+  return text.replace(/[aeiouyAEIOUY]/, (ch) => {
+    const lower = ch.toLowerCase();
+    if (isLong && IT_STRESS_ACUTE[lower]) return IT_STRESS_ACUTE[lower];
+    return IT_STRESS_GRAVE[lower] ?? ch;
+  });
+}
+
+function accentSpanishVowel(text) {
+  return text.replace(/[aeiouyAEIOUY]/, (ch) => {
+    const lower = ch.toLowerCase();
+    return ES_STRESS_ACUTE[lower] ?? ch;
+  });
+}
+
+function renderSyllablePhonetics(slice, nextSlice, prevSyllableLast, tradition, ctx = {}) {
   let ipa = "";
   let guide = "";
-  let tts = "";
+  let it = "";
+  let es = "";
+  let en = "";
 
   if (!Array.isArray(slice) || slice.length === 0) {
-    return { ipa, guide, tts };
+    return { ipa, guide, it, es, en };
   }
+
+  const { isStressed = false, addStressMark = false, isFirstSyllable = false, isLastSyllable = false } = ctx;
+  let stressedItDone = false;
+  let stressedEsDone = false;
+
+  const maybeStressIt = (str, isLong) => {
+    if (addStressMark && isStressed && !stressedItDone && /[aeiouy]/i.test(str)) {
+      stressedItDone = true;
+      return accentItalianVowel(str, isLong);
+    }
+    return str;
+  };
+
+  const maybeStressEs = (str) => {
+    if (addStressMark && isStressed && !stressedEsDone && /[aeiouy]/i.test(str)) {
+      stressedEsDone = true;
+      return accentSpanishVowel(str);
+    }
+    return str;
+  };
+
+  const lastUnitInSlice = slice[slice.length - 1];
+  const isOpenSyllable = Boolean(lastUnitInSlice && lastUnitInSlice.type === "vowel");
 
   for (let i = 0; i < slice.length; i += 1) {
     const u = slice[i];
     const nextU = slice[i + 1] ?? nextSlice?.[0] ?? null;
     const prevU = i > 0 ? slice[i - 1] : prevSyllableLast;
     const nextText = nextU ? stripMacrons(nextU.text).toLowerCase() : "";
-    const nextStartsFront = nextU && nextU.type === "vowel" && (
-      nextText.startsWith("e") ||
-      nextText.startsWith("i") ||
-      nextText.startsWith("y") ||
-      nextText.startsWith("ae") ||
-      nextText.startsWith("oe")
-    );
+    const nextStartsFrontRaw = isFrontVowelUnit(nextU);
+    const nextStartsFrontPostDiphthong =
+      nextU &&
+      nextU.type === "vowel" &&
+      (nextU.isDiphthong
+        ? tradition === "ecclesiastical" && (nextU.lower === "ae" || nextU.lower === "oe")
+        : nextU.base === "e" || nextU.base === "i" || nextU.base === "y");
+    const isWordFinalUnit = isLastSyllable && i === slice.length - 1;
+    const isBeforeVowel = Boolean(nextU && nextU.type === "vowel");
+    const isBeforeSWordFinal = isLastSyllable && i === slice.length - 2 && nextU?.lower === "s";
 
     if (u.type === "vowel") {
       if (u.isDiphthong) {
         if (u.lower === "ae") {
           if (tradition === "classical") {
             ipa += "aj";
-            guide += "eye";
-            tts += "eye";
+            guide += i === 0 ? "eye" : "ai";
+            it += maybeStressIt("ai", false);
+            es += maybeStressEs("ai");
+            en += "ai";
           } else {
             ipa += "ɛ";
             guide += "eh";
-            tts += "eh";
+            it += maybeStressIt("e", false);
+            es += maybeStressEs("e");
+            en += isWordFinalUnit ? "eh" : "e";
           }
         } else if (u.lower === "oe") {
           if (tradition === "classical") {
             ipa += "oj";
             guide += "oy";
-            tts += "oy";
+            it += maybeStressIt("oi", false);
+            es += maybeStressEs("oi");
+            en += "oy";
           } else {
             ipa += "ɛ";
             guide += "eh";
-            tts += "eh";
+            it += maybeStressIt("e", false);
+            es += maybeStressEs("e");
+            en += isWordFinalUnit ? "eh" : "e";
           }
         } else if (u.lower === "au") {
           ipa += "aw";
           guide += "ow";
-          tts += "ow";
+          it += maybeStressIt("au", false);
+          es += maybeStressEs("au");
+          en += "ow";
         } else if (u.lower === "ei") {
           ipa += "ej";
           guide += "ay";
-          tts += "ey";
+          it += maybeStressIt("ei", false);
+          es += maybeStressEs("ei");
+          en += "ey";
         } else if (u.lower === "eu") {
           ipa += "ew";
           guide += "eh-oo";
-          tts += "ehoo";
+          it += maybeStressIt("eu", false);
+          es += maybeStressEs("eu");
+          en += "eoo";
         } else if (u.lower === "ui") {
           ipa += "uj";
           guide += "oo-ee";
-          tts += "ooee";
+          it += maybeStressIt("ui", false);
+          es += maybeStressEs("ui");
+          en += "ooee";
         }
       } else {
         const b = u.base;
         const isLong = u.isLong;
+        const romVowel = b === "y" ? "i" : b;
+        it += maybeStressIt(romVowel, isLong && tradition === "classical");
+        es += maybeStressEs(romVowel);
+
         if (tradition === "classical") {
           switch (b) {
             case "a":
               ipa += isLong ? "aː" : "a";
-              guide += isLong ? "ah" : "a";
-              tts += isLong ? "ah" : "a";
+              guide += isLong || isOpenSyllable ? "ah" : "a";
+              if (isWordFinalUnit) {
+                en += "ah";
+              } else if (isLong && isBeforeSWordFinal) {
+                en += "os";
+              } else if (isLong) {
+                en += "ah";
+              } else if (isFirstSyllable && isOpenSyllable && (nextU?.lower === "m" || nextU?.lower === "c" || nextU?.lower === "k")) {
+                en += "ah";
+              } else if (isFirstSyllable && isOpenSyllable && i === 0 && slice.length === 1 && !isLastSyllable) {
+                en += "ah";
+              } else {
+                en += "a";
+              }
               break;
             case "e":
               ipa += isLong ? "eː" : "ɛ";
-              guide += isLong ? "ay" : "eh";
-              tts += isLong ? "ay" : "eh";
+              guide += isLong ? "ay" : isOpenSyllable ? "eh" : "e";
+              en += isLong ? "ay" : isWordFinalUnit ? "eh" : "e";
               break;
             case "i":
               ipa += isLong ? "iː" : "ɪ";
-              guide += isLong ? "ee" : "ih";
-              tts += isLong ? "ee" : "ih";
+              guide += isLong ? "ee" : isOpenSyllable ? "ih" : "i";
+              en += isLong || isBeforeVowel ? "ee" : "i";
               break;
             case "o":
               ipa += isLong ? "oː" : "ɔ";
-              guide += isLong ? "oh" : "aw";
-              tts += isLong ? "oh" : "o";
+              guide += isLong ? "oh" : "o";
+              en += isWordFinalUnit ? "oh" : "o";
               break;
             case "u":
               ipa += isLong ? "uː" : "ʊ";
-              guide += isLong ? "oo" : "oo";
-              tts += isLong ? "oo" : "u";
+              guide += "oo";
+              if (prevU?.lower === "p" && isBeforeVowel) {
+                en += "oow";
+              } else {
+                en += "oo";
+              }
               break;
             case "y":
               ipa += isLong ? "yː" : "ʏ";
-              guide += isLong ? "ew" : "ew";
-              tts += "u";
+              guide += "ew";
+              en += "oo";
               break;
             default:
               ipa += b;
               guide += b;
-              tts += b;
+              en += b;
           }
         } else {
           // Ecclesiastical (Italianate vowels)
           switch (b) {
             case "a":
               ipa += "a";
-              guide += "ah";
-              tts += "ah";
+              guide += isOpenSyllable ? "ah" : "a";
+              if (isWordFinalUnit) en += "ah";
+              else if (isBeforeSWordFinal) en += "os";
+              else en += "a";
               break;
             case "e":
               ipa += "ɛ";
-              guide += "eh";
-              tts += "eh";
+              guide += isOpenSyllable ? "eh" : "e";
+              en += isWordFinalUnit ? "eh" : "e";
               break;
             case "i":
               ipa += "i";
               guide += "ee";
-              tts += "ee";
+              en += isBeforeVowel ? "ee" : "i";
               break;
             case "o":
               ipa += "ɔ";
-              guide += "oh";
-              tts += "o";
+              guide += isOpenSyllable ? "oh" : "o";
+              en += isWordFinalUnit ? "oh" : "o";
               break;
             case "u":
               ipa += "u";
               guide += "oo";
-              tts += "oo";
+              en += prevU?.lower === "p" && isBeforeVowel ? "oow" : "oo";
               break;
             case "y":
               ipa += "i";
               guide += "ee";
-              tts += "ee";
+              en += "ee";
               break;
             default:
               ipa += b;
               guide += b;
-              tts += b;
+              en += b;
           }
         }
       }
@@ -430,37 +561,51 @@ function renderSyllablePhonetics(slice, nextSlice, prevSyllableLast, tradition) 
     if (c === "qu") {
       ipa += "kʷ";
       guide += "kw";
-      tts += "kw";
+      it += "qu";
+      es += "cu";
+      en += "kw";
     } else if (c === "gu") {
       ipa += "ɡʷ";
       guide += "gw";
-      tts += "gw";
+      it += "gu";
+      es += "gu";
+      en += "gw";
     } else if (c === "i_c") {
       ipa += "j";
       guide += "y";
-      tts += "y";
+      it += "i";
+      es += "y";
+      en += "y";
     } else if (c === "v") {
       if (tradition === "classical") {
         ipa += "w";
         guide += "w";
-        tts += "w";
+        it += "w";
+        es += "w";
+        en += "w";
       } else {
         ipa += "v";
         guide += "v";
-        tts += "v";
+        it += "v";
+        es += "v";
+        en += "v";
       }
     } else if (c === "c") {
-      if (tradition === "ecclesiastical" && prevU?.lower === "s" && nextStartsFront) {
+      if (tradition === "ecclesiastical" && prevU?.lower === "s" && nextStartsFrontRaw) {
         // Already rendered as /ʃ/ on the 's'
         continue;
-      } else if (tradition === "ecclesiastical" && nextStartsFront) {
+      } else if (tradition === "ecclesiastical" && nextStartsFrontRaw) {
         ipa += "tʃ";
         guide += "ch";
-        tts += "ch";
+        it += "c";
+        es += "ch";
+        en += "ch";
       } else {
         ipa += "k";
         guide += "k";
-        tts += "k";
+        it += nextStartsFrontPostDiphthong ? "ch" : "c";
+        es += nextStartsFrontPostDiphthong ? "qu" : "c";
+        en += "k";
       }
     } else if (c === "s") {
       if (tradition === "ecclesiastical" && nextU?.lower === "c") {
@@ -470,32 +615,44 @@ function renderSyllablePhonetics(slice, nextSlice, prevSyllableLast, tradition) 
         if (cFollowedByFront) {
           ipa += "ʃ";
           guide += "sh";
-          tts += "sh";
+          it += "sc";
+          es += "sh";
+          en += "sh";
           continue;
         }
       }
       ipa += "s";
       guide += "s";
-      tts += "s";
+      it += "s";
+      es += "s";
+      en += "s";
     } else if (c === "g") {
       if (nextU?.lower === "n") {
         if (tradition === "classical") {
           ipa += "ŋ";
           guide += "ng";
-          tts += "ng";
+          it += "ng";
+          es += "ng";
+          en += "ng";
         } else {
           ipa += "ɲ";
           guide += "ny";
-          tts += "ny";
+          it += "gn";
+          es += "ñ";
+          en += "ny";
         }
-      } else if (tradition === "ecclesiastical" && nextStartsFront) {
+      } else if (tradition === "ecclesiastical" && nextStartsFrontRaw) {
         ipa += "dʒ";
         guide += "j";
-        tts += "j";
+        it += "g";
+        es += "y";
+        en += "j";
       } else {
         ipa += "ɡ";
         guide += "g";
-        tts += "g";
+        it += nextStartsFrontPostDiphthong ? "gh" : "g";
+        es += nextStartsFrontPostDiphthong ? "gu" : "g";
+        en += prevU?.type === "vowel" && !prevU.isLong && prevU.base === "e" && isBeforeVowel ? "gg" : "g";
       }
     } else if (c === "n" && prevU?.lower === "g" && tradition === "ecclesiastical") {
       // Consumed in /ɲ/
@@ -514,52 +671,71 @@ function renderSyllablePhonetics(slice, nextSlice, prevSyllableLast, tradition) 
         if (afterI?.type === "vowel") {
           ipa += "ts";
           guide += "ts";
-          tts += "ts";
+          it += "z";
+          es += "ts";
+          en += "ts";
           continue;
         }
       }
       ipa += "t";
       guide += "t";
-      tts += "t";
+      it += "t";
+      es += "t";
+      en += "t";
     } else if (c === "ch") {
       ipa += tradition === "classical" ? "kʰ" : "k";
       guide += "k";
-      tts += "k";
+      it += nextStartsFrontPostDiphthong ? "ch" : "c";
+      es += nextStartsFrontPostDiphthong ? "qu" : "c";
+      en += "k";
     } else if (c === "ph") {
       ipa += tradition === "classical" ? "pʰ" : "f";
-      guide += tradition === "classical" ? "p" : "f";
-      tts += tradition === "classical" ? "p" : "f";
+      const ph = tradition === "classical" ? "p" : "f";
+      guide += ph;
+      it += ph;
+      es += ph;
+      en += ph;
     } else if (c === "th") {
       ipa += tradition === "classical" ? "tʰ" : "t";
       guide += "t";
-      tts += "t";
+      it += "t";
+      es += "t";
+      en += "t";
     } else if (c === "h") {
       if (tradition === "classical") {
         ipa += "h";
         guide += "h";
-        tts += "h";
+        en += "h";
       }
-      // Ecclesiastical drops h (silent)
+      // Omit silent 'h' in Romance TTS so engines never spell it out
     } else if (c === "x") {
       ipa += "ks";
       guide += "ks";
-      tts += "ks";
+      it += "cs";
+      es += "cs";
+      en += "ks";
     } else if (c === "z") {
       ipa += tradition === "classical" ? "z" : "dz";
       guide += tradition === "classical" ? "z" : "dz";
-      tts += tradition === "classical" ? "z" : "dz";
+      it += "z";
+      es += tradition === "classical" ? "s" : "ds";
+      en += tradition === "classical" ? "z" : "dz";
     } else if (c === "r") {
       ipa += "r";
       guide += "r";
-      tts += "r";
+      it += "r";
+      es += "r";
+      en += "r";
     } else {
       ipa += c;
       guide += c;
-      tts += c;
+      it += c;
+      es += c;
+      en += c;
     }
   }
 
-  return { ipa, guide, tts };
+  return { ipa, guide, it, es, en };
 }
 
 /**
@@ -579,6 +755,7 @@ export function pronounceLatin(rawWord, tradition = "classical") {
       stressDisplay: "",
       ipa: "[]",
       guide: "",
+      tts: { la: "", it: "", es: "", en: "" },
       ttsRespelling: "",
       ttsLang: mode === "ecclesiastical" ? "it-IT" : "la",
     };
@@ -586,18 +763,28 @@ export function pronounceLatin(rawWord, tradition = "classical") {
 
   const ipaParts = [];
   const guideParts = [];
-  const ttsParts = [];
+  const itParts = [];
+  const esParts = [];
+  const enParts = [];
+  const addStressMark = syllables.length > 1;
 
   for (let s = 0; s < syllables.length; s += 1) {
     const slice = syllableUnitSlices[s];
     const nextSlice = syllableUnitSlices[s + 1] ?? null;
     const prevLast = s > 0 ? syllableUnitSlices[s - 1][syllableUnitSlices[s - 1].length - 1] : null;
-    const rendered = renderSyllablePhonetics(slice, nextSlice, prevLast, mode);
     const isStressed = s === stressedIndex;
+    const rendered = renderSyllablePhonetics(slice, nextSlice, prevLast, mode, {
+      isStressed,
+      addStressMark,
+      isFirstSyllable: s === 0,
+      isLastSyllable: s === syllables.length - 1,
+    });
 
-    ipaParts.push(isStressed && syllables.length > 1 ? `ˈ${rendered.ipa}` : rendered.ipa);
-    guideParts.push(isStressed && syllables.length > 1 ? rendered.guide.toUpperCase() : rendered.guide.toLowerCase());
-    ttsParts.push(rendered.tts);
+    ipaParts.push(isStressed && addStressMark ? `ˈ${rendered.ipa}` : rendered.ipa);
+    guideParts.push(isStressed && addStressMark ? rendered.guide.toUpperCase() : rendered.guide.toLowerCase());
+    itParts.push(rendered.it);
+    esParts.push(rendered.es);
+    enParts.push(rendered.en);
   }
 
   const syllableParts = syllables.map((text, idx) => ({
@@ -609,13 +796,14 @@ export function pronounceLatin(rawWord, tradition = "classical") {
     .map((p) => (p.stressed && syllables.length > 1 ? p.text.toUpperCase() : p.text.toLowerCase()))
     .join("·");
 
-  // Ecclesiastical sounds very close to Italian voices; Classical uses English/Spanish-like respelling
-  const ttsRespelling =
-    mode === "ecclesiastical"
-      ? stripMacrons(word)
-          .replace(/gn/gi, "gn")
-          .replace(/ae|oe/gi, "e")
-      : ttsParts.join("");
+  const plainKey = stripMacrons(word).toLowerCase();
+  const enOverride = EN_TTS_OVERRIDES[mode][plainKey] ?? EN_TTS_OVERRIDES.shared[plainKey];
+  const tts = {
+    la: stripMacrons(word).toLowerCase(),
+    it: itParts.join(""),
+    es: esParts.join("").replace(/ll/g, "l"),
+    en: enOverride ?? enParts.join(""),
+  };
 
   return {
     word,
@@ -626,8 +814,9 @@ export function pronounceLatin(rawWord, tradition = "classical") {
     stressDisplay,
     ipa: `[${ipaParts.join(".")}]`,
     guide: guideParts.join("-"),
-    ttsRespelling,
-    ttsLang: mode === "ecclesiastical" ? "it-IT" : "en-US",
+    tts,
+    ttsRespelling: tts.it,
+    ttsLang: "it-IT",
   };
 }
 
