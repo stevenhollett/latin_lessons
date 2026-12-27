@@ -63,6 +63,9 @@ export function build() {
     "utf8"
   );
 
+  // Prevent GitHub Pages Jekyll processing so all ES modules serve cleanly
+  fs.writeFileSync(path.join(distWeb, ".nojekyll"), "", "utf8");
+
   return { version, distWeb };
 }
 

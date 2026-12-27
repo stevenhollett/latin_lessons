@@ -72,3 +72,16 @@ Actions and verification:
 - Fixed edge cases caught by tests ("Please" mid-word "ahs" rule and triple-s "grahteeosss" -> "grahteeoss").
 - Bumped version from 0.2.2 to 0.2.3 across VERSION, package.json, README.md, tests/web_bundle.test.mjs, and rebuilt dist/web/version.json.
 - Verified npm test (18/18 passing, including corpus invariants for tts.it/tts.es/tts.en), SAPI5 verify_v023.wav audio playback (all 16 words clean), and live browser verification on http://127.0.0.1:4174 (0 console errors).
+
+[2026-12-27] Session — Deploy Lingua Latīna to GitHub Pages (v0.3.0)
+Prompt:
+- "make it live on GitHub.io"
+
+Decisions and actions:
+- Confirmed with user to try private GitHub Pages first and switch repository visibility to public only if the GitHub plan requires it.
+- Private Pages creation returned HTTP 422 ("Your current plan does not support GitHub Pages for this repository.").
+- Switched stevenhollett/latin_lessons visibility to public per user approval and enabled workflow-based GitHub Pages (https_enforced: true) at https://stevenhollett.github.io/latin_lessons/.
+- Added .github/workflows/pages.yml (checkout with submodules: false, Node 24, npm test, configure/upload/deploy dist/web).
+- Updated scripts/build.mjs to emit dist/web/.nojekyll and added .nojekyll assertion to tests/web_bundle.test.mjs.
+- Bumped version from 0.2.3 to 0.3.0 across VERSION, package.json, README.md, tests/web_bundle.test.mjs, and dist/web/version.json.
+- Added live URL https://stevenhollett.github.io/latin_lessons/ to README.md.
