@@ -25,6 +25,22 @@ function copyDirTransformed(srcDir, destDir, transform) {
   }
 }
 
+function appendAssetVersionInHtml(html, version) {
+  const encoded = encodeURIComponent(version);
+  return html.replace(
+    /\b(href|src)="(\.\/[^"?#]+\.(?:css|js))"/g,
+    (_, attr, relUrl) => `${attr}="${relUrl}?v=${encoded}"`
+  );
+}
+
+function appendModuleVersionInJs(code, version) {
+  const encoded = encodeURIComponent(version);
+  return code.replace(
+    /(\bfrom\s+["'])(\.\.?\/[^"'?#]+\.js)(["'])/g,
+    (_, prefix, spec, suffix) => `${prefix}${spec}?v=${encoded}${suffix}`
+  );
+}
+
 export function build() {
   const version = fs.readFileSync(path.join(ROOT, "VERSION"), "utf8").trim();
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8"));
@@ -39,11 +55,17 @@ export function build() {
 
   // Copy platform-specific web files into dist/web/
   copyDirTransformed(path.join(ROOT, "platforms", "web"), distWeb, (srcPath) => {
-    if (srcPath.endsWith(".js") || srcPath.endsWith(".html")) {
+    if (srcPath.endsWith(".html")) {
       let text = fs.readFileSync(srcPath, "utf8");
       text = text.replaceAll("../../../common/", "../common/");
       text = text.replaceAll("__APP_VERSION__", version);
-      return text;
+      return appendAssetVersionInHtml(text, version);
+    }
+    if (srcPath.endsWith(".js")) {
+      let text = fs.readFileSync(srcPath, "utf8");
+      text = text.replaceAll("../../../common/", "../common/");
+      text = text.replaceAll("__APP_VERSION__", version);
+      return appendModuleVersionInJs(text, version);
     }
     return null;
   });
@@ -51,7 +73,7 @@ export function build() {
   // Copy shared core modules once into dist/web/common/ (no source duplication)
   copyDirTransformed(path.join(ROOT, "common"), path.join(distWeb, "common"), (srcPath) => {
     if (srcPath.endsWith(".js")) {
-      return fs.readFileSync(srcPath, "utf8");
+      return appendModuleVersionInJs(fs.readFileSync(srcPath, "utf8"), version);
     }
     return null;
   });

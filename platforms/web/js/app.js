@@ -1758,6 +1758,16 @@ function setupEventListeners() {
 }
 
 // --- Boot ---
+try {
+  const cleanUrl = new URL(window.location.href);
+  if (cleanUrl.searchParams.has("v") || cleanUrl.searchParams.has("t")) {
+    cleanUrl.searchParams.delete("v");
+    cleanUrl.searchParams.delete("t");
+    window.history.replaceState(null, "", `${cleanUrl.pathname}${cleanUrl.search}${cleanUrl.hash}`);
+  }
+} catch {
+  // Ignore URL cleanup errors in constrained environments
+}
 setupEventListeners();
 syncChrome();
 renderActiveView();

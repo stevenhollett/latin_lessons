@@ -29,9 +29,13 @@ export function showToast({
     actionBtn.type = "button";
     actionBtn.className = "btn btn-primary btn-sm";
     actionBtn.textContent = actionLabel;
-    actionBtn.addEventListener("click", () => {
-      onAction();
-      toast.remove();
+    actionBtn.addEventListener("click", async () => {
+      actionBtn.disabled = true;
+      try {
+        await onAction(actionBtn);
+      } finally {
+        if (toast.isConnected) toast.remove();
+      }
     });
     body.appendChild(actionBtn);
   }
@@ -55,6 +59,28 @@ export function showToast({
   return toast;
 }
 
+export async function forceUpdateReload(targetVersion, actionBtn = null) {
+  if (actionBtn) {
+    actionBtn.textContent = "Updating…";
+  }
+  try {
+    const pageUrl = new URL(window.location.href);
+    pageUrl.search = "";
+    pageUrl.hash = "";
+    const indexUrl = new URL("./index.html", pageUrl);
+    await Promise.allSettled([
+      fetch(pageUrl.toString(), { cache: "reload" }),
+      fetch(indexUrl.toString(), { cache: "reload" }),
+    ]);
+  } catch {
+    // Proceed to cache-busted navigation even if pre-revalidation fetch fails
+  }
+  const nextUrl = new URL(window.location.href);
+  nextUrl.searchParams.set("v", targetVersion);
+  nextUrl.searchParams.set("t", String(Date.now()));
+  window.location.replace(nextUrl.toString());
+}
+
 export function initVersionChecker(currentVersion) {
   let lastChecked = 0;
   let notifiedVersion = null;
@@ -65,7 +91,7 @@ export function initVersionChecker(currentVersion) {
     lastChecked = now;
 
     try {
-      const res = await fetch("./version.json", { cache: "no-store" });
+      const res = await fetch(`./version.json?t=${Date.now()}`, { cache: "no-store" });
       if (!res.ok) return;
       const data = await res.json();
       if (data?.version && data.version !== currentVersion && data.version !== notifiedVersion) {
@@ -75,7 +101,7 @@ export function initVersionChecker(currentVersion) {
           type: "info",
           critical: true,
           actionLabel: "Refresh to update",
-          onAction: () => window.location.reload(),
+          onAction: (btn) => forceUpdateReload(data.version, btn),
         });
       }
     } catch {

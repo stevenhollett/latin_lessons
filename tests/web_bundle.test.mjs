@@ -25,7 +25,7 @@ test("version metadata stays synchronized across VERSION, package.json, and dist
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8"));
   const distVer = JSON.parse(fs.readFileSync(path.join(DIST_WEB, "version.json"), "utf8"));
 
-  assert.equal(rootVer, "0.4.0");
+  assert.equal(rootVer, "0.4.1");
   assert.equal(pkg.version, rootVer);
   assert.equal(distVer.version, rootVer);
   assert.equal(fs.existsSync(path.join(DIST_WEB, ".nojekyll")), true, "Missing dist/web/.nojekyll for GitHub Pages");
@@ -71,7 +71,7 @@ test("project obeys $NO_BROWSER_ALERTS, $BUG_REPORTING, Modern Web Guidance, and
   assert.match(indexHtml, /rel="noopener noreferrer"/);
   assert.match(indexHtml, /<meta name="color-scheme" content="light dark">/);
   assert.match(indexHtml, /<dialog[^>]+closedby="any"/);
-  assert.match(indexHtml, /v0\.4\.0/);
+  assert.match(indexHtml, /v0\.4\.1/);
   assert.doesNotMatch(indexHtml, /Click\s*(?:<strong>)?any Latin word/i);
 
   const builtApp = fs.readFileSync(path.join(DIST_WEB, "js", "app.js"), "utf8");
@@ -85,6 +85,40 @@ test("project obeys $NO_BROWSER_ALERTS, $BUG_REPORTING, Modern Web Guidance, and
   assert.match(geminiJs, /gemini-helium/);
 });
 
+test("built assets and ES module imports are cache-busted and update reload bypasses HTTP cache", () => {
+  const indexHtml = fs.readFileSync(path.join(DIST_WEB, "index.html"), "utf8");
+  assert.match(indexHtml, /href="\.\/styles\/main\.css\?v=0\.4\.1"/);
+  assert.match(indexHtml, /src="\.\/js\/app\.js\?v=0\.4\.1"/);
+  assert.doesNotMatch(indexHtml, /href="\.\/styles\/main\.css"/);
+  assert.doesNotMatch(indexHtml, /src="\.\/js\/app\.js"/);
+
+  const builtJsFiles = [
+    ...walkFiles(path.join(DIST_WEB, "js")),
+    ...walkFiles(path.join(DIST_WEB, "common")),
+  ].filter((f) => f.endsWith(".js"));
+
+  for (const file of builtJsFiles) {
+    const content = fs.readFileSync(file, "utf8");
+    assert.doesNotMatch(
+      content,
+      /\bfrom\s+["']\.\.?\/[^"'?#]+\.js["']/,
+      `Found unversioned relative ES module import in ${file}`
+    );
+  }
+
+  const builtApp = fs.readFileSync(path.join(DIST_WEB, "js", "app.js"), "utf8");
+  assert.match(builtApp, /from "\.\.\/common\/phonetics\.js\?v=0\.4\.1"/);
+  assert.match(builtApp, /from "\.\/notifications\.js\?v=0\.4\.1"/);
+
+  const builtCurriculum = fs.readFileSync(path.join(DIST_WEB, "common", "curriculum.js"), "utf8");
+  assert.match(builtCurriculum, /from "\.\/lexicon\.js\?v=0\.4\.1"/);
+
+  const builtNotifications = fs.readFileSync(path.join(DIST_WEB, "js", "notifications.js"), "utf8");
+  assert.match(builtNotifications, /cache:\s*"reload"/);
+  assert.match(builtNotifications, /window\.location\.replace/);
+  assert.doesNotMatch(builtNotifications, /window\.location\.reload\s*\(/);
+});
+
 test("built app serves all key assets cleanly over HTTP on an ephemeral port", async () => {
   const server = createAppServer(DIST_WEB);
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -92,15 +126,23 @@ test("built app serves all key assets cleanly over HTTP on an ephemeral port", a
   const baseUrl = `http://127.0.0.1:${port}`;
 
   try {
-    for (const urlPath of ["/", "/version.json", "/js/app.js", "/common/phonetics.js", "/styles/main.css"]) {
+    for (const urlPath of [
+      "/",
+      "/?v=0.4.1&t=12345",
+      "/version.json",
+      "/version.json?t=12345",
+      "/js/app.js?v=0.4.1",
+      "/common/phonetics.js?v=0.4.1",
+      "/styles/main.css?v=0.4.1",
+    ]) {
       const res = await fetch(`${baseUrl}${urlPath}`);
       assert.equal(res.status, 200, `Expected 200 for ${urlPath}, got ${res.status}`);
       const body = await res.text();
       assert.ok(body.length > 0, `Empty response for ${urlPath}`);
-      if (urlPath === "/version.json") {
-        assert.equal(JSON.parse(body).version, "0.4.0");
+      if (urlPath.startsWith("/version.json")) {
+        assert.equal(JSON.parse(body).version, "0.4.1");
       }
-      if (urlPath === "/js/app.js") {
+      if (urlPath.startsWith("/js/app.js")) {
         assert.doesNotMatch(body, /__APP_VERSION__/, "Unreplaced __APP_VERSION__ token in dist/web/js/app.js");
         assert.doesNotMatch(body, /\.\.\/\.\.\/\.\.\/common\//, "Unrewritten common import in dist/web/js/app.js");
       }
