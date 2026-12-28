@@ -114,3 +114,17 @@ Actions and verification:
 - Bumped version from 0.4.0 to 0.4.1 across VERSION, package.json, README.md, tests/web_bundle.test.mjs, and dist/web/version.json.
 - Added cache-busting and reload-handler regression assertions plus query-string HTTP smoke tests in tests/web_bundle.test.mjs.
 - Verified npm test (19/19 passing) and browser check on http://127.0.0.1:4174/?v=0.4.1&t=12345 (footer v0.4.1, 0 console errors, query string cleaned to "", all 12 CSS/JS resources loaded with ?v=0.4.1).
+
+[2026-12-27] Session — Allow closing pronunciation pop-up by tapping anywhere on it and stop local server (v0.4.2)
+Prompt:
+- "Make it so that when you're viewing the pronunciation pop-up, you can close it by tapping it anywhere not just on the x"
+- "You can kill the local server I'm doing all my testing on the live site"
+
+Actions and verification:
+- Killed the persistent background local dev server task (task-230 on http://127.0.0.1:4174); confirmed no background tasks remain running.
+- Added a click listener on #word-inspector in platforms/web/js/app.js so tapping anywhere on the pop-up (except enabled buttons/links/inputs/selects/textareas or active text drag-selections) calls hideInspectorPopover().
+- Added fallback outside-click and Escape-key dismissal for non-Popover browsers using the [data-open] attribute.
+- Added cursor: pointer and -webkit-tap-highlight-color: transparent to .word-inspector in platforms/web/styles/main.css.
+- Bumped version from 0.4.1 to 0.4.2 across VERSION, package.json, README.md, tests/web_bundle.test.mjs, and dist/web/version.json.
+- Added assertion in tests/web_bundle.test.mjs verifying the inspector tap-anywhere-to-close handler is present in dist/web/js/app.js.
+- Verified npm test (19/19 passing) and clean CSS diff affecting only .word-inspector.

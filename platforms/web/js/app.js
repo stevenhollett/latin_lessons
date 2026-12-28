@@ -1612,12 +1612,23 @@ function setupEventListeners() {
   // Delegated click handler for ANY Latin word across the entire app
   document.addEventListener("click", (e) => {
     const wordBtn = e.target.closest?.("[data-latin-word]");
-    if (!wordBtn) return;
+    if (!wordBtn) {
+      if (inspectorEl?.hasAttribute("data-open") && !inspectorEl.contains(e.target)) {
+        hideInspectorPopover();
+      }
+      return;
+    }
     const rawWord = wordBtn.dataset.latinWord;
     if (!rawWord) return;
     wordBtn.classList.add("speaking");
     window.setTimeout(() => wordBtn.classList.remove("speaking"), 700);
     renderInspector(rawWord, null, 0.92, true);
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && inspectorEl?.hasAttribute("data-open")) {
+      hideInspectorPopover();
+    }
   });
 
   // Primary navigation
@@ -1651,6 +1662,16 @@ function setupEventListeners() {
 
   // Inspector controls
   document.getElementById("inspector-close")?.addEventListener("click", hideInspectorPopover);
+  inspectorEl?.addEventListener("click", (e) => {
+    if (e.target.closest?.("button:not(#inspector-close):not(:disabled), a, input, select, textarea")) {
+      return;
+    }
+    const sel = window.getSelection?.();
+    if (sel && !sel.isCollapsed && inspectorEl.contains(sel.anchorNode) && sel.toString().trim()) {
+      return;
+    }
+    hideInspectorPopover();
+  });
   document.getElementById("inspector-listen")?.addEventListener("click", () => {
     if (inspectorWordRaw) speakLatinWord(inspectorWordRaw, state.preferences.tradition, 0.95, state.preferences.voiceURI);
   });

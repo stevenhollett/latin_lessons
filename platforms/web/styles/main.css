@@ -1101,6 +1101,8 @@ table.paradigm-table tbody th {
   background: var(--surface);
   color: var(--text);
   box-shadow: var(--shadow-float);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
 }
 
 @supports not selector(:popover-open) {
