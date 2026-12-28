@@ -1912,7 +1912,7 @@ function populateVoiceSelect() {
   const voices = listAvailableVoices();
   const autoOpt = el("option", {
     value: "auto",
-    text: "Auto (Best Natural Single Voice)",
+    text: "Auto (Studio Latin Audio — Nicola + Natural Fallback)",
   });
   voiceSelect.replaceChildren(
     autoOpt,
@@ -2133,13 +2133,15 @@ function setupEventListeners() {
     const finalRes = res.ready ? await res.ready : res;
     if (status) {
       status.textContent =
-        finalRes.method === "speech"
-          ? `Spoke “${finalRes.spokenText}” via ${finalRes.voiceName}`
-          : finalRes.method === "cadence"
-            ? "Played stress-cadence tone (no TTS voice detected)"
-            : finalRes.method === "cancelled"
-              ? ""
-              : "Visual guide only";
+        finalRes.method === "studio"
+          ? `Played studio Latin (“${finalRes.spokenText}”) via ${finalRes.voiceName}`
+          : finalRes.method === "speech"
+            ? `Spoke “${finalRes.spokenText}” via ${finalRes.voiceName}`
+            : finalRes.method === "cadence"
+              ? "Played stress-cadence tone (no TTS voice detected)"
+              : finalRes.method === "cancelled"
+                ? ""
+                : "Visual guide only";
     }
   });
 

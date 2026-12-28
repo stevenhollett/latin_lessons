@@ -2,6 +2,12 @@
 
 All notable changes to **Lingua Latīna** (`latin_lessons`) are documented in this file.
 
+## [0.10.0] - 2026-12-28 — Pre-Generated Studio Latin Audio Pack (Kokoro-82M Neural IPA)
+
+- Generated a complete pre-rendered MP3 audio pack (`common/audio/`) for all Latin vocabulary words, paradigm forms, story lines, and example phrases in both Classical Restored and Ecclesiastical traditions using a single consistent Kokoro-82M neural voice (`im_nicola`) driven directly by exact Latin IPA (`[wˈeːniː]`, `[pˈʊɛr]`, `[ʊrps]`, `[pʊˈɛlla]`, `[kˈajsar]`, `[rˈoːma ʊrps ɛst.]`).
+- Updated `platforms/web/js/audio.js` to load `common/audio/manifest.json` and play studio MP3 clips natively (including pitch-preserved slow playback at 0.72×), falling back cleanly to the single natural browser TTS voice for unlisted custom Translator inputs or manual voice overrides.
+- Added reproducible generator script `scripts/generate_audio.py`, `.mp3`/`.ogg` MIME support in `scripts/serve.mjs`, and studio audio manifest/playback/HTTP tests.
+
 ## [0.9.1] - 2026-12-28 — Single Natural Voice Selection (Avoid Robotic Desktop SAPI)
 
 - Added voice-quality ranking in `pickVoice()` so Auto mode prefers smooth natural/neural/cloud voices (such as `Google US English`, `Microsoft Aria Online (Natural)`, and Apple `Enhanced`/`Samantha`) over choppy legacy Windows desktop SAPI voices like `Microsoft David` / `Microsoft Zira` even when legacy voices appear earlier in `speechSynthesis.getVoices()`.

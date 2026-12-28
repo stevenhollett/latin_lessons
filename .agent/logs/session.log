@@ -251,3 +251,15 @@ Actions and verification:
 - Added Ecclesiastical English overrides for short words (sī, sē, mē, tē, dē) and long ī rendering in common/phonetics.js; verified 0/861 acronyms across both Classical and Ecclesiastical corpora via Windows SAPI.
 - Updated Settings auto-voice label in platforms/web/js/app.js; bumped version from 0.9.0 to 0.9.1 across VERSION, package.json, README.md, CHANGELOG.md, tests/web_bundle.test.mjs, and dist/web/version.json.
 - Added voice quality ranking and single-voice consistency tests in tests/web_bundle.test.mjs; verified npm test (24/24 passing) and git diff --check.
+
+[2026-12-28] Session — Generate and ship pre-rendered Kokoro-82M neural IPA studio Latin audio pack (v0.10.0)
+Prompt:
+- "The pronunciations are still not right. Is there another approach that might work better?" -> User selected Option 1 (pre-generated neural IPA audio clips via local Kokoro-82M ONNX) and asked to generate all clips and push for testing on the live site.
+
+Actions and verification:
+- Installed kokoro-onnx 0.7.0 + Kokoro v1.0 ONNX model in the scratch directory (kept outside git) and auditioned im_nicola, if_sara, em_alex, and bm_george directly via audio inspection.
+- Discovered and fixed Kokoro/espeak-ng primary stress placement (moving ˈ directly before the stressed vowel, e.g., wˈeːniː, pˈʊɛr, kˈajsar, rˈoːma ʊrps ɛst.), eliminating leading ghost syllables; verified clean Classical and Ecclesiastical recordings on im_nicola.
+- Added scripts/generate_audio.py and batch-generated 2,409 deduplicated studio MP3 clips (11.02 MB total, avg 4.69 KB/clip) covering all 1,267 unique Latin words, paradigm forms, story lines, and example phrases across Classical & Ecclesiastical into common/audio/clips/ + common/audio/manifest.json.
+- Updated platforms/web/js/audio.js to load common/audio/manifest.json and play studio MP3 clips natively in Auto mode (with 0.72x pitch-preserved slow playback and macron-stripped key fallback), falling back cleanly to the single natural browser TTS voice for unlisted custom Translator inputs or manual voice overrides.
+- Updated scripts/serve.mjs (.mp3/.ogg MIME types), platforms/web/js/app.js (Settings auto-voice label and Test Audio studio status), VERSION/package.json/README.md/CHANGELOG.md (bumped 0.9.1 -> 0.10.0), and tests/web_bundle.test.mjs (studio audio playback, manifest integrity, and MP3 HTTP serving tests).
+- Verified npm test (24/24 passing) and git diff --check.

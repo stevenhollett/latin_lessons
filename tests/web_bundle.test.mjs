@@ -6,7 +6,14 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createAppServer } from "../scripts/serve.mjs";
 import { parseChangelog } from "../common/changelog.js";
-import { pickVoice, speakLatinPhrase, speakLatinWord, warmUpSpeechVoices } from "../platforms/web/js/audio.js";
+import {
+  lookupStudioClip,
+  pickVoice,
+  resetStudioAudioForTest,
+  speakLatinPhrase,
+  speakLatinWord,
+  warmUpSpeechVoices,
+} from "../platforms/web/js/audio.js";
 import { clearLearningProgress, createDefaultState, loadState, saveState } from "../platforms/web/js/storage.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -28,7 +35,7 @@ test("version metadata stays synchronized across VERSION, package.json, and dist
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8"));
   const distVer = JSON.parse(fs.readFileSync(path.join(DIST_WEB, "version.json"), "utf8"));
 
-  assert.equal(rootVer, "0.9.1");
+  assert.equal(rootVer, "0.10.0");
   assert.equal(pkg.version, rootVer);
   assert.equal(distVer.version, rootVer);
   assert.equal(fs.existsSync(path.join(DIST_WEB, ".nojekyll")), true, "Missing dist/web/.nojekyll for GitHub Pages");
@@ -76,7 +83,7 @@ test("project obeys $NO_BROWSER_ALERTS, $BUG_REPORTING, Modern Web Guidance, and
   assert.match(indexHtml, /rel="noopener noreferrer"/);
   assert.match(indexHtml, /<meta name="color-scheme" content="light dark">/);
   assert.match(indexHtml, /<dialog[^>]+closedby="any"/);
-  assert.match(indexHtml, /v0\.9\.1/);
+  assert.match(indexHtml, /v0\.10\.0/);
   assert.match(indexHtml, /id="inspector-example-btn"/);
   assert.match(indexHtml, /id="inspector-example-en"/);
   assert.match(indexHtml, /id="clear-progress-btn"/);
@@ -102,15 +109,15 @@ test("CHANGELOG.md stays synced, parsed, and injected without duplicating source
   assert.equal(distChangelog, rootChangelog);
 
   const entries = parseChangelog(rootChangelog);
-  assert.ok(entries.length >= 19, `Expected at least 19 changelog entries, got ${entries.length}`);
-  assert.equal(entries[0].version, "0.9.1");
+  assert.ok(entries.length >= 20, `Expected at least 20 changelog entries, got ${entries.length}`);
+  assert.equal(entries[0].version, "0.10.0");
   for (const entry of entries) {
     assert.ok(entry.items.length > 0, `Changelog entry v${entry.version} has no items`);
   }
 
   const builtChangelogModule = fs.readFileSync(path.join(DIST_WEB, "common", "changelog.js"), "utf8");
   assert.doesNotMatch(builtChangelogModule, /const RAW_CHANGELOG = "__CHANGELOG_MD__"/);
-  assert.match(builtChangelogModule, /0\.9\.1/);
+  assert.match(builtChangelogModule, /0\.10\.0/);
 });
 
 test("storage upgrades legacy v0.6 payloads and round-trips mid-lesson progress across reloads", () => {
@@ -274,6 +281,7 @@ test("audio module warms up voices and waits for cold-start loading instead of p
   };
 
   try {
+    resetStudioAudioForTest(null);
     warmUpSpeechVoices();
     assert.equal(getVoicesCalls, 1, "Expected warmUpSpeechVoices() to call getVoices() immediately");
 
@@ -345,7 +353,68 @@ test("audio module warms up voices and waits for cold-start loading instead of p
       { name: "Microsoft Aria Online (Natural) - English (United States)", lang: "en-US", localService: false },
     ]);
     assert.equal(edgeChoice.name, "Microsoft Aria Online (Natural) - English (United States)");
+
+    // Studio MP3 audio pack takes priority in Auto mode and supports slow playback & macron-stripped lookup
+    const playedClips = [];
+    globalThis.window.Audio = class FakeAudio {
+      constructor(url) {
+        this.src = url;
+        this.playbackRate = 1;
+        this.preservesPitch = true;
+        this.currentTime = 0;
+        this.paused = false;
+      }
+      play() {
+        playedClips.push(this);
+        return Promise.resolve();
+      }
+      pause() {
+        this.paused = true;
+      }
+    };
+    resetStudioAudioForTest({
+      voice: "im_nicola",
+      voiceLabel: "Nicola (Kokoro-82M Neural IPA)",
+      classical: { "vēnī": "cl-veni.mp3", "urbs": "cl-urbs.mp3", "rōma urbs est.": "cl-roma.mp3" },
+      ecclesiastical: { "vēnī": "ec-veni.mp3", "urbs": "ec-urbs.mp3" },
+      fallbackClassical: { veni: "cl-veni.mp3" },
+      fallbackEcclesiastical: { veni: "ec-veni.mp3" },
+    });
+
+    const studioVeni = speakLatinWord("vēnī", "classical", 0.92, "auto");
+    assert.equal(studioVeni.method, "studio");
+    assert.equal(studioVeni.voiceName, "Nicola (Kokoro-82M Neural IPA)");
+    assert.match(studioVeni.clipUrl, /cl-veni\.mp3$/);
+    assert.equal(playedClips.length, 1);
+    assert.equal(playedClips[0].playbackRate, 1);
+
+    // Slow button uses 0.72x pitch-preserved playback on studio clip
+    const studioSlow = speakLatinWord("veni", "classical", 0.62, "auto");
+    assert.equal(studioSlow.method, "studio");
+    assert.match(studioSlow.clipUrl, /cl-veni\.mp3$/);
+    assert.equal(playedClips[1].playbackRate, 0.72);
+
+    // Ecclesiastical switches to ecclesiastical clip under the same single voice
+    const studioEc = speakLatinWord("vēnī", "ecclesiastical", 0.92, "auto");
+    assert.equal(studioEc.method, "studio");
+    assert.match(studioEc.clipUrl, /ec-veni\.mp3$/);
+
+    // Full phrase clip playback
+    const studioPhrase = speakLatinPhrase("Rōma urbs est.", "classical", 0.9, "auto");
+    assert.equal(studioPhrase.method, "studio");
+    assert.match(studioPhrase.clipUrl, /cl-roma\.mp3$/);
+
+    // Unlisted custom word falls back cleanly to single natural browser voice
+    const customFallback = speakLatinWord("quadraginta", "classical", 0.92, "auto");
+    assert.equal(customFallback.method, "speech");
+    assert.equal(customFallback.voiceName, "Google US English");
+
+    // Manual voice selection overrides studio audio
+    const manualChoice = speakLatinWord("vēnī", "classical", 0.92, "google-it");
+    assert.equal(manualChoice.method, "speech");
+    assert.equal(manualChoice.voiceName, "Google italiano");
   } finally {
+    resetStudioAudioForTest(null);
     if (prevWindow === undefined) delete globalThis.window;
     else globalThis.window = prevWindow;
     if (prevUtterance === undefined) delete globalThis.SpeechSynthesisUtterance;
@@ -355,8 +424,8 @@ test("audio module warms up voices and waits for cold-start loading instead of p
 
 test("built assets and ES module imports are cache-busted and update reload bypasses HTTP cache", () => {
   const indexHtml = fs.readFileSync(path.join(DIST_WEB, "index.html"), "utf8");
-  assert.match(indexHtml, /href="\.\/styles\/main\.css\?v=0\.9\.1"/);
-  assert.match(indexHtml, /src="\.\/js\/app\.js\?v=0\.9\.1"/);
+  assert.match(indexHtml, /href="\.\/styles\/main\.css\?v=0\.10\.0"/);
+  assert.match(indexHtml, /src="\.\/js\/app\.js\?v=0\.10\.0"/);
   assert.doesNotMatch(indexHtml, /href="\.\/styles\/main\.css"/);
   assert.doesNotMatch(indexHtml, /src="\.\/js\/app\.js"/);
 
@@ -375,8 +444,8 @@ test("built assets and ES module imports are cache-busted and update reload bypa
   }
 
   const builtApp = fs.readFileSync(path.join(DIST_WEB, "js", "app.js"), "utf8");
-  assert.match(builtApp, /from "\.\.\/common\/phonetics\.js\?v=0\.9\.1"/);
-  assert.match(builtApp, /from "\.\/notifications\.js\?v=0\.9\.1"/);
+  assert.match(builtApp, /from "\.\.\/common\/phonetics\.js\?v=0\.10\.0"/);
+  assert.match(builtApp, /from "\.\/notifications\.js\?v=0\.10\.0"/);
   assert.match(builtApp, /renderGrammarGuideBox/);
   assert.match(builtApp, /GRAMMAR_GUIDES/);
   assert.match(builtApp, /TENSE_NOTES/);
@@ -391,7 +460,7 @@ test("built assets and ES module imports are cache-busted and update reload bypa
   assert.match(builtCss, /\.tense-note/);
 
   const builtCurriculum = fs.readFileSync(path.join(DIST_WEB, "common", "curriculum.js"), "utf8");
-  assert.match(builtCurriculum, /from "\.\/lexicon\.js\?v=0\.9\.1"/);
+  assert.match(builtCurriculum, /from "\.\/lexicon\.js\?v=0\.10\.0"/);
 
   const builtNotifications = fs.readFileSync(path.join(DIST_WEB, "js", "notifications.js"), "utf8");
   assert.match(builtNotifications, /cache:\s*"reload"/);
@@ -399,31 +468,56 @@ test("built assets and ES module imports are cache-busted and update reload bypa
   assert.doesNotMatch(builtNotifications, /window\.location\.reload\s*\(/);
 });
 
-test("built app serves all key assets cleanly over HTTP on an ephemeral port", async () => {
+test("studio Latin audio manifest and MP3 clips are bundled and served cleanly over HTTP", async () => {
+  const manifestPath = path.join(DIST_WEB, "common", "audio", "manifest.json");
+  assert.equal(fs.existsSync(manifestPath), true, "Missing dist/web/common/audio/manifest.json");
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+  assert.equal(manifest.voice, "im_nicola");
+  assert.ok(manifest.clipCount >= 1000, `Expected >= 1000 studio audio clips, got ${manifest.clipCount}`);
+
+  for (const word of ["vēnī", "urbs", "puer", "puella", "caesar", "salvē", "valē", "rōma urbs est."]) {
+    for (const mode of ["classical", "ecclesiastical"]) {
+      const clip = lookupStudioClip(manifest, word, mode);
+      assert.ok(clip, `Missing ${mode} studio clip for '${word}'`);
+      const diskPath = path.join(DIST_WEB, "common", "audio", "clips", clip.filename);
+      assert.equal(fs.existsSync(diskPath), true, `Missing MP3 file ${clip.filename} for '${word}' (${mode})`);
+      assert.ok(fs.statSync(diskPath).size > 500, `MP3 file ${clip.filename} looks empty`);
+    }
+  }
+
   const server = createAppServer(DIST_WEB);
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   const { port } = server.address();
   const baseUrl = `http://127.0.0.1:${port}`;
+  const veniFile = manifest.classical["vēnī"];
 
   try {
     for (const urlPath of [
       "/",
-      "/?v=0.9.1&t=12345",
+      "/?v=0.10.0&t=12345",
       "/version.json",
       "/version.json?t=12345",
       "/CHANGELOG.md",
-      "/js/app.js?v=0.9.1",
-      "/js/storage.js?v=0.9.1",
-      "/common/phonetics.js?v=0.9.1",
-      "/common/changelog.js?v=0.9.1",
-      "/styles/main.css?v=0.9.1",
+      "/js/app.js?v=0.10.0",
+      "/js/storage.js?v=0.10.0",
+      "/common/phonetics.js?v=0.10.0",
+      "/common/changelog.js?v=0.10.0",
+      "/common/audio/manifest.json?v=0.10.0",
+      `/common/audio/clips/${veniFile}`,
+      "/styles/main.css?v=0.10.0",
     ]) {
       const res = await fetch(`${baseUrl}${urlPath}`);
       assert.equal(res.status, 200, `Expected 200 for ${urlPath}, got ${res.status}`);
+      if (urlPath.endsWith(".mp3")) {
+        assert.equal(res.headers.get("content-type"), "audio/mpeg");
+        const buf = await res.arrayBuffer();
+        assert.ok(buf.byteLength > 500, `Empty MP3 response for ${urlPath}`);
+        continue;
+      }
       const body = await res.text();
       assert.ok(body.length > 0, `Empty response for ${urlPath}`);
       if (urlPath.startsWith("/version.json")) {
-        assert.equal(JSON.parse(body).version, "0.9.1");
+        assert.equal(JSON.parse(body).version, "0.10.0");
       }
       if (urlPath.startsWith("/js/app.js")) {
         assert.doesNotMatch(body, /__APP_VERSION__/, "Unreplaced __APP_VERSION__ token in dist/web/js/app.js");
