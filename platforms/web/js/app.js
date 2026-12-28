@@ -36,6 +36,7 @@ import { getChangelogEntries } from "../../../common/changelog.js";
 
 import {
   applyColorScheme,
+  clearLearningProgress,
   getGeminiApiKey,
   getStoredColorScheme,
   loadState,
@@ -1757,9 +1758,54 @@ function renderActiveView() {
   persistSessionState();
 }
 
-// --- Settings & Changelog Dialogs (Modern Web Guidance: native <dialog> + closedby fallback) ---
+// --- Settings, Changelog & Reset Confirmation Dialogs (Modern Web Guidance: native <dialog> + closedby fallback) ---
 const settingsDialog = document.getElementById("settings-dialog");
 const changelogDialog = document.getElementById("changelog-dialog");
+const confirmResetDialog = document.getElementById("confirm-reset-dialog");
+
+function openConfirmResetDialog() {
+  if (!confirmResetDialog) return;
+  confirmResetDialog.returnValue = "";
+  if (typeof confirmResetDialog.showModal === "function") {
+    confirmResetDialog.showModal();
+  } else {
+    confirmResetDialog.setAttribute("open", "");
+  }
+}
+
+function performClearAllProgress() {
+  const reset = clearLearningProgress(state);
+  Object.assign(state, reset);
+
+  activeView = "learn";
+  activeLessonSession = null;
+  lessonPhase = "list";
+  lessonQuizIndex = 0;
+  lessonCorrectCount = 0;
+  lessonAnswered = false;
+  lessonChosenOption = null;
+  lessonLastOutcome = null;
+  lessonSelectedTokens = [];
+  activeStoryId = null;
+  storyShowAllEnglish = false;
+  storyRevealedLines = new Set();
+  storyQuizChoice = null;
+  reviewQueue = [];
+  reviewRevealed = false;
+  reviewDoneCount = 0;
+
+  hideInspectorPopover();
+  if (settingsDialog?.open) {
+    settingsDialog.close("reset");
+  }
+  syncChrome();
+  renderActiveView();
+  showToast({
+    message: "All learning progress has been cleared.",
+    type: "info",
+    timeoutMs: 3600,
+  });
+}
 
 function attachDialogBackdropFallback(dialogEl) {
   if (!dialogEl || "closedBy" in HTMLDialogElement.prototype) return;
@@ -2059,6 +2105,8 @@ function setupEventListeners() {
     showToast({ message: "Gemini API key cleared from browser storage.", type: "info" });
   });
 
+  document.getElementById("clear-progress-btn")?.addEventListener("click", openConfirmResetDialog);
+
   document.getElementById("save-settings-btn")?.addEventListener("click", () => {
     const form = document.getElementById("settings-form");
     if (form) {
@@ -2087,10 +2135,18 @@ function setupEventListeners() {
   changelogDialog?.addEventListener("close", () => {
     changelogDialog.returnValue = "";
   });
+  confirmResetDialog?.addEventListener("close", () => {
+    const choice = confirmResetDialog.returnValue;
+    confirmResetDialog.returnValue = "";
+    if (choice === "confirm") {
+      performClearAllProgress();
+    }
+  });
 
   // Mandatory fallback for browsers without <dialog closedby="any">
   attachDialogBackdropFallback(settingsDialog);
   attachDialogBackdropFallback(changelogDialog);
+  attachDialogBackdropFallback(confirmResetDialog);
 
   // Keep OS theme, speech voices, & cross-tab color scheme changes live
   window.matchMedia?.("(prefers-color-scheme: dark)").addEventListener?.("change", updateSystemSchemeLabel);

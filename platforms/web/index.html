@@ -194,6 +194,16 @@
         </div>
       </fieldset>
 
+      <fieldset class="settings-group">
+        <legend>Learning Progress</legend>
+        <p class="muted-small">
+          Reset all completed lessons, in-progress exercises, review flashcards, completed stories, and study streak in this browser.
+        </p>
+        <div class="inline-actions">
+          <button type="button" id="clear-progress-btn" class="btn btn-danger btn-sm">Clear All Progress…</button>
+        </div>
+      </fieldset>
+
       <div class="dialog-actions">
         <button type="submit" value="cancel" class="btn btn-secondary">Cancel</button>
         <button type="button" id="save-settings-btn" class="btn btn-primary" autofocus>Save Settings</button>
@@ -211,6 +221,23 @@
       <div id="changelog-list" class="changelog-list" role="region" aria-labelledby="changelog-title" tabindex="0"></div>
       <div class="dialog-actions">
         <button type="submit" value="close" class="btn btn-primary">Close</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Modal Destructive Confirmation Dialog (Modern Web Guidance / $NO_BROWSER_ALERTS) -->
+  <dialog id="confirm-reset-dialog" class="settings-dialog confirm-dialog" closedby="any" aria-labelledby="confirm-reset-title">
+    <form method="dialog" class="settings-form">
+      <div class="dialog-header">
+        <h1 id="confirm-reset-title">Clear All Progress?</h1>
+        <button type="submit" value="cancel" class="close-btn" aria-label="Cancel clearing progress">×</button>
+      </div>
+      <p class="confirm-copy">
+        This will permanently reset your completed lessons, in-progress exercises, review deck, completed stories, and study streak. Your audio/display settings and Gemini API key will be kept.
+      </p>
+      <div class="dialog-actions">
+        <button type="submit" value="cancel" class="btn btn-secondary" autofocus>Cancel</button>
+        <button type="submit" value="confirm" id="confirm-reset-btn" class="btn btn-danger">Clear All Progress</button>
       </div>
     </form>
   </dialog>

@@ -180,3 +180,15 @@ Actions and verification:
 - Updated lesson UI to show "In Progress · X/Y" badge and "Resume Lesson" on cards, plus "Continue Exercises" / "Restart Lesson" on Lesson Intro; rendered already-answered questions cleanly without double-grading SRS or double-counting scores.
 - Bumped version from 0.6.0 to 0.7.0 across VERSION, package.json, README.md, CHANGELOG.md, tests/web_bundle.test.mjs, and dist/web/version.json.
 - Added storage upgrade & mid-lesson round-trip unit test in tests/web_bundle.test.mjs; verified npm test (24/24 passing) and git diff --check.
+
+[2026-12-27] Session — Add Clear All Progress action in Settings with confirmation modal (v0.8.0)
+Prompt:
+- "Within the settings the user should be able to clear all progress"
+
+Actions and verification:
+- Added clearLearningProgress(currentState) in platforms/web/js/storage.js resetting completedLessons, lessonScores, lessonProgress, completedStories, srsDeck, streakDays, lastActiveDate, and uiSession while preserving preferences and the stored Gemini API key.
+- Added "Learning Progress" fieldset with #clear-progress-btn inside #settings-form and native destructive confirmation modal #confirm-reset-dialog (closedby="any", <form method="dialog">, autofocus on Cancel) in platforms/web/index.html.
+- Added .btn-danger, dialog.confirm-dialog, and .confirm-copy styles in platforms/web/styles/main.css.
+- Wired openConfirmResetDialog(), performClearAllProgress(), returnValue reset on close, and backdrop light-dismiss fallback in platforms/web/js/app.js.
+- Bumped version from 0.7.0 to 0.8.0 across VERSION, package.json, README.md, CHANGELOG.md, tests/web_bundle.test.mjs, and dist/web/version.json.
+- Added no-confirm() compliance check, confirm-dialog markup assertions, and clearLearningProgress() unit assertions in tests/web_bundle.test.mjs; verified npm test (24/24 passing) and git diff --check.

@@ -346,6 +346,17 @@ h1 {
   border-color: var(--accent);
 }
 
+.btn-danger {
+  background: var(--error-soft);
+  color: var(--error);
+  border-color: var(--error);
+}
+
+.btn-danger:hover {
+  background: var(--error);
+  color: var(--surface);
+}
+
 .btn:disabled {
   opacity: 0.5;
   cursor: not-allowed;
@@ -1338,6 +1349,16 @@ dialog.settings-dialog {
 
 dialog.settings-dialog:modal {
   overscroll-behavior: contain;
+}
+
+dialog.confirm-dialog {
+  inline-size: min(460px, calc(100vw - 2rem));
+}
+
+.confirm-copy {
+  margin: 0;
+  font-size: 0.94rem;
+  line-height: 1.5;
 }
 
 dialog.settings-dialog::backdrop {

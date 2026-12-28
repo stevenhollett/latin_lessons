@@ -73,6 +73,19 @@ export function saveState(state) {
   }
 }
 
+export function clearLearningProgress(currentState) {
+  const defaults = createDefaultState();
+  const reset = {
+    ...defaults,
+    preferences: {
+      ...defaults.preferences,
+      ...(currentState?.preferences ?? {}),
+    },
+  };
+  saveState(reset);
+  return reset;
+}
+
 export function recordActivityStreak(state) {
   const today = new Date().toISOString().slice(0, 10);
   if (state.lastActiveDate === today) return state;

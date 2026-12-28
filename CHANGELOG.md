@@ -2,6 +2,11 @@
 
 All notable changes to **Lingua Latīna** (`latin_lessons`) are documented in this file.
 
+## [0.8.0] - 2026-12-27 — Clear All Progress in Settings
+
+- Added a "Learning Progress" section inside Settings with a "Clear All Progress…" action and accessible confirmation modal.
+- Resets completed lessons, scores, in-progress lesson state, review deck cards, completed stories, and study streak while keeping audio/display preferences and any stored Gemini API key.
+
 ## [0.7.0] - 2026-12-27 — Persistent In-Lesson Progress Across Updates
 
 - Saved in-progress lesson sessions (current question, score so far, selected word-bank tiles, answered feedback state, and overview/quiz phase) as well as active tab and story reader state to `localStorage` so version updates ("Refresh to update") and page reloads resume right where you left off.
