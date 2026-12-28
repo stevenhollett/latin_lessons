@@ -25,7 +25,7 @@ test("version metadata stays synchronized across VERSION, package.json, and dist
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8"));
   const distVer = JSON.parse(fs.readFileSync(path.join(DIST_WEB, "version.json"), "utf8"));
 
-  assert.equal(rootVer, "0.3.0");
+  assert.equal(rootVer, "0.4.0");
   assert.equal(pkg.version, rootVer);
   assert.equal(distVer.version, rootVer);
   assert.equal(fs.existsSync(path.join(DIST_WEB, ".nojekyll")), true, "Missing dist/web/.nojekyll for GitHub Pages");
@@ -71,7 +71,14 @@ test("project obeys $NO_BROWSER_ALERTS, $BUG_REPORTING, Modern Web Guidance, and
   assert.match(indexHtml, /rel="noopener noreferrer"/);
   assert.match(indexHtml, /<meta name="color-scheme" content="light dark">/);
   assert.match(indexHtml, /<dialog[^>]+closedby="any"/);
-  assert.match(indexHtml, /v0\.3\.0/);
+  assert.match(indexHtml, /v0\.4\.0/);
+  assert.doesNotMatch(indexHtml, /Click\s*(?:<strong>)?any Latin word/i);
+
+  const builtApp = fs.readFileSync(path.join(DIST_WEB, "js", "app.js"), "utf8");
+  const builtCurriculum = fs.readFileSync(path.join(DIST_WEB, "common", "curriculum.js"), "utf8");
+  assert.doesNotMatch(builtApp, /Spiral Review|Includes Review/i);
+  assert.doesNotMatch(builtCurriculum, /Spiral Review:/i);
+  assert.doesNotMatch(builtCurriculum, /prompt:\s*`Spiral Review/i);
 
   const geminiJs = fs.readFileSync(path.join(DIST_WEB, "js", "gemini.js"), "utf8");
   assert.match(geminiJs, /\/v1\/interactions/);
@@ -91,7 +98,7 @@ test("built app serves all key assets cleanly over HTTP on an ephemeral port", a
       const body = await res.text();
       assert.ok(body.length > 0, `Empty response for ${urlPath}`);
       if (urlPath === "/version.json") {
-        assert.equal(JSON.parse(body).version, "0.3.0");
+        assert.equal(JSON.parse(body).version, "0.4.0");
       }
       if (urlPath === "/js/app.js") {
         assert.doesNotMatch(body, /__APP_VERSION__/, "Unreplaced __APP_VERSION__ token in dist/web/js/app.js");

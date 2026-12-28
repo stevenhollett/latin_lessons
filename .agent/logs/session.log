@@ -85,3 +85,17 @@ Decisions and actions:
 - Updated scripts/build.mjs to emit dist/web/.nojekyll and added .nojekyll assertion to tests/web_bundle.test.mjs.
 - Bumped version from 0.2.3 to 0.3.0 across VERSION, package.json, README.md, tests/web_bundle.test.mjs, and dist/web/version.json.
 - Added live URL https://stevenhollett.github.io/latin_lessons/ to README.md.
+
+[2026-12-27] Session — Clean up leaked UI copy and format lesson grammar paradigms as tables (v0.4.0)
+Prompt:
+- "Don't leak details like this \"Spiral Review Integrated: This session automatically weaves in 3 quick recall checks from earlier lessons to strengthen long-term memory.\""
+- "Also, get rid of this: Click any Latin word anywhere in lessons, stories, flashcards, or tables to hear it and inspect its grammar."
+- "Put things like this in  nice tables: sum (I am), es (you are), est (he/she/it is), sumus (we are), estis (you all are), sunt (they are)."
+
+Actions and verification:
+- Upgraded common/curriculum.js grammarHighlights across Lessons 1-8 to use structured table objects with clickable Latin cells (including Present Tense of sum, Key Classical Consonants, First Greetings, Accusative -m, Genitive & Plurals, Personal Endings, Four Conjugations, in + Abl/Acc, Common Prepositions, Dative Case, 3rd Declension Stems, Imperfect Tense, and Perfect Tense).
+- Added renderGrammarTable() and .lesson-table styles in platforms/web/js/app.js and platforms/web/styles/main.css.
+- Removed the global "Click any Latin word..." banner, "Spiral Review Integrated" notice, "(+N Review)" button suffix, "Includes Review"/"Starter" badges, "Spiral Review" question tags/prompts, and internal debug/jargon strings across index.html, curriculum.js, and app.js while preserving seamless background SRS review.
+- Added Lesson 2 sum table assertion in tests/srs_and_curriculum.test.mjs and UI copy regression assertions in tests/web_bundle.test.mjs.
+- Bumped version from 0.3.0 to 0.4.0 across VERSION, package.json, README.md, tests/web_bundle.test.mjs, and dist/web/version.json.
+- Verified npm test (18/18 passing) and live browser checks on http://127.0.0.1:4174 (0 console errors).

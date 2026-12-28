@@ -13,19 +13,35 @@ export const LESSONS = [
     subtitle: "Classical pronunciation, long vs. short vowels, and first Roman greetings",
     estimatedMinutes: 6,
     overview:
-      "Classical Latin is wonderfully phonetic: once you learn a handful of rules, you can pronounce any word you see. Click every word below to hear the Classical Restored sound (and try switching to Ecclesiastical in the header to compare!).",
+      "Classical Latin is wonderfully phonetic: once you learn a handful of rules, you can pronounce any word you see.",
     grammarHighlights: [
       {
         heading: "Key Classical Consonants",
-        body: "C is always hard /k/ (Caesar = KYE-sar), G is always hard /g/, V sounds like English /w/ (vēnī = WAY-nee), and consonantal I sounds like /y/ (iam = yam).",
+        table: {
+          headers: ["Letter", "Classical Sound", "Example"],
+          rows: [
+            ["C", "Always hard /k/", { latin: "Caesar", gloss: "KAI-sar" }],
+            ["G", "Always hard /g/", { latin: "ego", gloss: "EH-go" }],
+            ["V", "Like English w (/w/)", { latin: "vēnī", gloss: "WAY-nee" }],
+            ["I (before vowel)", "Like English y (/j/)", { latin: "iam", gloss: "yam" }],
+          ],
+        },
       },
       {
         heading: "Macrons (ā, ē, ī, ō, ū)",
-        body: "A macron marks a long vowel held roughly twice as long—and sometimes changes a word's meaning or grammar! You can toggle macrons on or off anytime.",
+        body: "A macron marks a long vowel held roughly twice as long—and sometimes changes a word's meaning or grammatical case.",
       },
       {
         heading: "First Greetings",
-        body: "Say salvē! (hello) to one person, salvēte! to a group, valē! (goodbye) to one person, and grātiās (thanks).",
+        table: {
+          headers: ["Latin", "Meaning", "Context"],
+          rows: [
+            [{ latin: "salvē" }, "hello", "to one person"],
+            [{ latin: "salvēte" }, "hello", "to a group"],
+            [{ latin: "valē" }, "goodbye", "to one person"],
+            [{ latin: "grātiās" }, "thank you", "expressing thanks"],
+          ],
+        },
       },
     ],
     vocabIds: ["salve", "salvete", "vale", "gratias", "ita", "minime", "et", "non", "ego", "tu"],
@@ -86,7 +102,14 @@ export const LESSONS = [
     grammarHighlights: [
       {
         heading: "Present Tense of sum (to be)",
-        body: "sum (I am), es (you are), est (he/she/it is), sumus (we are), estis (you all are), sunt (they are).",
+        table: {
+          headers: ["Person", "Singular", "Plural"],
+          rows: [
+            ["1st Person", { latin: "sum", gloss: "I am" }, { latin: "sumus", gloss: "we are" }],
+            ["2nd Person", { latin: "es", gloss: "you are" }, { latin: "estis", gloss: "you all are" }],
+            ["3rd Person", { latin: "est", gloss: "he/she/it is" }, { latin: "sunt", gloss: "they are" }],
+          ],
+        },
       },
       {
         heading: "No Articles ('a' / 'the')",
@@ -154,7 +177,15 @@ export const LESSONS = [
     grammarHighlights: [
       {
         heading: "The Mighty Accusative -m",
-        body: "In the singular, direct objects end in -m: puella → puellam, amīcus → amīcum, rēx → rēgem.",
+        body: "Singular direct objects take -m:",
+        table: {
+          headers: ["Declension", "Subject (Nom.)", "Direct Object (Acc.)"],
+          rows: [
+            ["1st", { latin: "puella" }, { latin: "puellam", gloss: "-am" }],
+            ["2nd", { latin: "amīcus" }, { latin: "amīcum", gloss: "-um" }],
+            ["3rd", { latin: "rēx" }, { latin: "rēgem", gloss: "-em" }],
+          ],
+        },
       },
       {
         heading: "Flexible Word Order (SOV)",
@@ -218,12 +249,15 @@ export const LESSONS = [
       "The genitive case translates with 'of' or English apostrophe-'s'. Learning a noun's genitive singular (-ae for 1st declension, -ī for 2nd declension) also unlocks its plural nominative!",
     grammarHighlights: [
       {
-        heading: "1st Declension (puella, puellae, f.)",
-        body: "Genitive sg. and nominative pl. are both -ae: liber puellae (the girl's book) / puellae cantant (the girls sing).",
-      },
-      {
-        heading: "2nd Declension (amīcus, amīcī, m.)",
-        body: "Genitive sg. and nominative pl. are both -ī: dōnum amīcī (the friend's gift) / amīcī rīdent (the friends laugh).",
+        heading: "Genitive ('of') & Nominative Plural",
+        table: {
+          headers: ["Declension", "Singular", "Genitive Sg.", "Nominative Pl."],
+          rows: [
+            ["1st (f.)", { latin: "puella", gloss: "girl" }, { latin: "puellae", gloss: "of the girl" }, { latin: "puellae", gloss: "girls" }],
+            ["2nd (m.)", { latin: "amīcus", gloss: "friend" }, { latin: "amīcī", gloss: "of the friend" }, { latin: "amīcī", gloss: "friends" }],
+            ["2nd (n.)", { latin: "dōnum", gloss: "gift" }, { latin: "dōnī", gloss: "of the gift" }, { latin: "dōna", gloss: "gifts" }],
+          ],
+        },
       },
     ],
     vocabIds: ["rosa", "villa", "silva", "hortus", "servus", "filia", "filius", "pulcher", "laetus", "multus"],
@@ -283,11 +317,26 @@ export const LESSONS = [
     grammarHighlights: [
       {
         heading: "Personal Endings",
-        body: "-ō (I), -s (you sg.), -t (he/she/it), -mus (we), -tis (you pl.), -nt (they).",
+        table: {
+          headers: ["Person", "Singular", "Plural"],
+          rows: [
+            ["1st Person", "-ō / -m (I)", "-mus (we)"],
+            ["2nd Person", "-s (you)", "-tis (you all)"],
+            ["3rd Person", "-t (he/she/it)", "-nt (they)"],
+          ],
+        },
       },
       {
         heading: "Four Conjugations",
-        body: "1st -āre (amāmus), 2nd -ēre (vidēmus), 3rd -ere (legimus), 4th -īre (audīmus).",
+        table: {
+          headers: ["Conjugation", "Infinitive", "Example ('we')", "Meaning"],
+          rows: [
+            ["1st", "-āre", { latin: "amāmus" }, "we love"],
+            ["2nd", "-ēre", { latin: "vidēmus" }, "we see"],
+            ["3rd", "-ere", { latin: "legimus" }, "we read"],
+            ["4th", "-īre", { latin: "audīmus" }, "we hear"],
+          ],
+        },
       },
     ],
     vocabIds: ["ambulo", "canto", "laboro", "rideo", "lego", "scribo", "audio", "dormio", "bene", "semper"],
@@ -347,11 +396,27 @@ export const LESSONS = [
     grammarHighlights: [
       {
         heading: "in + Ablative vs. in + Accusative",
-        body: "in vīllā (abl., long -ā!) = inside the house. in vīllam (acc.) = into the house.",
+        table: {
+          headers: ["Construction", "Example", "Meaning"],
+          rows: [
+            ["in + Ablative (location)", { latin: "in vīllā" }, "inside the house"],
+            ["in + Accusative (motion)", { latin: "in vīllam" }, "into the house"],
+          ],
+        },
       },
       {
-        heading: "Common Partners",
-        body: "With Ablative: cum (with), sine (without), ā/ab (from/by), ē/ex (out of), sub (under). With Accusative: ad (to/toward), per (through), trāns (across).",
+        heading: "Common Prepositions",
+        table: {
+          headers: ["Case", "Preposition", "Meaning", "Example"],
+          rows: [
+            ["+ Ablative", { latin: "cum" }, "with", { latin: "cum amīcō" }],
+            ["+ Ablative", { latin: "sine" }, "without", { latin: "sine timōre" }],
+            ["+ Ablative", { latin: "ex" }, "out of, from", { latin: "ex urbe" }],
+            ["+ Ablative", { latin: "sub" }, "under", { latin: "sub arbore" }],
+            ["+ Accusative", { latin: "ad" }, "to, toward", { latin: "ad forum" }],
+            ["+ Accusative", { latin: "per" }, "through", { latin: "per viam" }],
+          ],
+        },
       },
     ],
     vocabIds: ["in", "ad", "cum", "sine", "ex", "per", "forum", "mensa", "via", "saepe"],
@@ -412,11 +477,26 @@ export const LESSONS = [
     grammarHighlights: [
       {
         heading: "Dative Case ('to / for')",
-        body: "1st decl. -ae (puellae), 2nd decl. -ō (amīcō), 3rd decl. -ī (rēgī). Example: Dōnum puellae dō (I give a gift to the girl).",
+        table: {
+          headers: ["Declension", "Nominative", "Dative", "Meaning"],
+          rows: [
+            ["1st", { latin: "puella" }, { latin: "puellae" }, "to/for the girl"],
+            ["2nd", { latin: "amīcus" }, { latin: "amīcō" }, "to/for the friend"],
+            ["3rd", { latin: "rēx" }, { latin: "rēgī" }, "to/for the king"],
+          ],
+        },
       },
       {
-        heading: "3rd Declension Secret",
-        body: "Always learn the genitive singular (-is) to find the true stem: rēx, rēgis → stem rēg-; nōmen, nōminis → stem nōmin-.",
+        heading: "3rd Declension Stems",
+        body: "Drop -is from the genitive singular to find the true stem:",
+        table: {
+          headers: ["Nominative", "Genitive", "Stem", "Meaning"],
+          rows: [
+            [{ latin: "rēx" }, { latin: "rēgis" }, "rēg-", "king"],
+            [{ latin: "nōmen" }, { latin: "nōminis" }, "nōmin-", "name"],
+            [{ latin: "urbs" }, { latin: "urbis" }, "urb-", "city"],
+          ],
+        },
       },
     ],
     vocabIds: ["rex", "regina", "pater", "mater", "nomen", "urbs", "canis", "do", "mihi", "fortis"],
@@ -476,12 +556,27 @@ export const LESSONS = [
       "Roman storytelling comes alive with two past tenses: the imperfect (-bā- = 'was doing / used to do') sets the scene, and the perfect (3rd principal part) drives the action forward!",
     grammarHighlights: [
       {
-        heading: "Imperfect Tense (-ba-)",
-        body: "amābat (he was loving), vidēbat (she was seeing), erat (it was). Think of a continuous video clip.",
+        heading: "Imperfect Tense (-bā- — Ongoing Past)",
+        table: {
+          headers: ["Verb", "Present", "Imperfect", "Meaning"],
+          rows: [
+            ["1st Conj.", { latin: "amat" }, { latin: "amābat" }, "he/she was loving"],
+            ["2nd Conj.", { latin: "videt" }, { latin: "vidēbat" }, "he/she was seeing"],
+            ["Irregular", { latin: "est" }, { latin: "erat" }, "he/she/it was"],
+          ],
+        },
       },
       {
-        heading: "Perfect Tense (-ī, -istī, -it, -imus, -istis, -ērunt)",
-        body: "Caesar's immortal line uses three 1st sg. perfect verbs: Vēnī (I came), vīdī (I saw), vīcī (I conquered)! Think of a snapshot.",
+        heading: "Perfect Tense (Completed Past)",
+        body: "Completed snapshot actions (as in Caesar's Vēnī, vīdī, vīcī!):",
+        table: {
+          headers: ["Person", "Singular", "Plural"],
+          rows: [
+            ["1st Person", { latin: "vēnī", gloss: "I came (-ī)" }, { latin: "vēnimus", gloss: "we came (-imus)" }],
+            ["2nd Person", { latin: "vēnistī", gloss: "you came (-istī)" }, { latin: "vēnistis", gloss: "you all came (-istis)" }],
+            ["3rd Person", { latin: "vēnit", gloss: "he/she came (-it)" }, { latin: "vēnērunt", gloss: "they came (-ērunt)" }],
+          ],
+        },
       },
     ],
     vocabIds: ["venio", "vinco", "caesar", "heri", "cras", "nunc", "dies", "nox", "luna", "stella"],
@@ -563,7 +658,7 @@ function buildSpiralExercise(card, poolEntries, index) {
     reviewCardId: card.id,
     sourceLesson: card.lessonNumber,
     type: "multiple-choice",
-    prompt: `Spiral Review (Lesson ${card.lessonNumber}): What does "${latin}" mean?`,
+    prompt: `What does "${latin}" mean?`,
     displayLatin: latin,
     options: rotated,
     answer: english,

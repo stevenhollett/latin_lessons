@@ -20,6 +20,13 @@ test("all 8 lessons and 6 stories are complete with valid vocabulary references"
   assert.equal(LESSONS.length, 8);
   assert.equal(STORIES.length, 6);
 
+  const sumHighlight = LESSONS[1].grammarHighlights[0];
+  assert.ok(sumHighlight.table, "Lesson 2 sum conjugation should be formatted as a structured table");
+  const sumCells = sumHighlight.table.rows.flat().map((c) => (typeof c === "object" ? c.latin : c));
+  for (const form of ["sum", "es", "est", "sumus", "estis", "sunt"]) {
+    assert.ok(sumCells.includes(form), `Missing '${form}' in Lesson 2 sum table`);
+  }
+
   for (const lesson of LESSONS) {
     assert.ok(lesson.exercises.length >= 5, `Lesson ${lesson.number} needs >= 5 exercises`);
     for (const vocabId of lesson.vocabIds) {

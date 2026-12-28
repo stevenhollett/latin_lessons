@@ -1,6 +1,6 @@
 # Latin Lessons (Lingua Latīna)
 
-[![Version](https://img.shields.io/badge/version-0.3.0-blue.svg)](./VERSION)
+[![Version](https://img.shields.io/badge/version-0.4.0-blue.svg)](./VERSION)
 
 **Live App**: <https://stevenhollett.github.io/latin_lessons/>
 
@@ -48,7 +48,7 @@ This repository uses the multi-platform project layout (`$MULTI_PLATFORM_LAYOUT`
 - `tests/` — Automated Node test suite (`node:test`).
 - `dist/web/` — Assembled build and packaging output (gitignored).
 - `AGENTS.md` — Active project rules and guidelines (synced from `.agents-rules`, `v1.15.0`).
-- `VERSION` — Canonical semantic version (`0.3.0`).
+- `VERSION` — Canonical semantic version (`0.4.0`).
 
 ## Bug Reporting
 

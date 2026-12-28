@@ -308,7 +308,7 @@ function renderInspector(rawWord, customEntry = null, speakRate = 0.92, autoSpea
     if (posEl) posEl.textContent = "unlisted";
     if (citEl) citEl.textContent = displayWord;
     if (enclEl) enclEl.hidden = true;
-    if (meaningsEl) meaningsEl.textContent = "Not yet in the built-in lexicon — pronunciation above is rule-computed!";
+    if (meaningsEl) meaningsEl.textContent = "No dictionary entry available.";
     if (morphWrap) morphWrap.hidden = true;
     if (derivWrap) derivWrap.hidden = true;
     if (exWrap) exWrap.hidden = true;
@@ -317,21 +317,49 @@ function renderInspector(rawWord, customEntry = null, speakRate = 0.92, autoSpea
 
   const audioNote = document.getElementById("inspector-audio-note");
   if (autoSpeak) {
-    const res = speakLatinWord(rawWord, tradition, speakRate, state.preferences.voiceURI);
+    speakLatinWord(rawWord, tradition, speakRate, state.preferences.voiceURI);
     if (audioNote) {
-      audioNote.textContent =
-        res.method === "speech"
-          ? `Voice: ${res.voiceName} (${res.spokenText})`
-          : res.method === "cadence"
-            ? "Playing syllable-stress cadence tone"
-            : "Phonetic guide ready";
+      audioNote.textContent = "";
     }
   }
 
   showInspectorPopover();
 }
 
-// --- View 1: Learn (8 Progressive Lessons + Woven Spiral Review) ---
+function renderGrammarTable(tableSpec, labelText) {
+  const thead = el("thead", {}, [
+    el("tr", {}, tableSpec.headers.map((h) => el("th", { scope: "col", text: h }))),
+  ]);
+  const tbody = el(
+    "tbody",
+    {},
+    tableSpec.rows.map((row) =>
+      el(
+        "tr",
+        {},
+        row.map((cell, colIdx) => {
+          const isObj = cell && typeof cell === "object";
+          if (colIdx === 0 && !isObj) {
+            return el("th", { scope: "row", text: String(cell) });
+          }
+          if (isObj) {
+            return el("td", {}, [
+              renderClickablePassage(cell.latin),
+              cell.gloss ? el("span", { className: "table-gloss", text: ` — ${cell.gloss}` }) : null,
+            ]);
+          }
+          return el("td", { text: String(cell) });
+        })
+      )
+    )
+  );
+
+  return el("div", { className: "lesson-table-wrap", tabindex: "0", role: "region", "aria-label": labelText }, [
+    el("table", { className: "lesson-table" }, [thead, tbody]),
+  ]);
+}
+
+// --- View 1: Learn (8 Progressive Lessons) ---
 function renderLearnView(root) {
   if (lessonPhase === "overview" && activeLessonSession) {
     renderLessonOverview(root);
@@ -353,7 +381,7 @@ function renderLearnView(root) {
     el("h1", { text: "Learn Latin from Scratch" }),
     el("p", {
       className: "section-lead",
-      text: "Follow eight bite-sized lessons designed for beginners. Every lesson from Lesson 2 onward weaves in spaced-repetition review automatically.",
+      text: "Eight progressive lessons from the Latin alphabet and greetings to past-tense storytelling.",
     }),
     el("div", { className: "stats-grid" }, [
       el("div", { className: "stat-card" }, [
@@ -399,12 +427,12 @@ function renderLearnView(root) {
         return el("article", { className: "card" }, [
           el("div", { className: "card-header" }, [
             el("span", { className: "lesson-num", text: `Lesson ${lesson.number}` }),
-            el("span", {
-              className: `status-pill ${done ? "done" : lesson.number >= 2 ? "review" : ""}`,
-              text: done
-                ? score !== undefined ? `Done · ${score}%` : "Done"
-                : lesson.number >= 2 ? "Includes Review" : "Starter",
-            }),
+            done
+              ? el("span", {
+                  className: "status-pill done",
+                  text: score !== undefined ? `Done · ${score}%` : "Done",
+                })
+              : null,
           ]),
           el("h2", { text: lesson.title }),
           el("p", { className: "card-sub", text: lesson.subtitle }),
@@ -437,7 +465,7 @@ function startLesson(number) {
 }
 
 function renderLessonOverview(root) {
-  const { lesson, reviewCount } = activeLessonSession;
+  const { lesson } = activeLessonSession;
   const backBtn = el("button", { type: "button", className: "btn btn-secondary btn-sm", text: "← All Lessons" });
   backBtn.addEventListener("click", () => {
     lessonPhase = "list";
@@ -448,7 +476,7 @@ function renderLessonOverview(root) {
   const beginBtn = el("button", {
     type: "button",
     className: "btn btn-primary",
-    text: reviewCount > 0 ? `Begin Exercises (+${reviewCount} Review)` : "Begin Exercises",
+    text: "Begin Exercises",
   });
   beginBtn.addEventListener("click", () => {
     lessonPhase = "quiz";
@@ -479,12 +507,6 @@ function renderLessonOverview(root) {
     ]),
     el("h1", { text: lesson.title, style: { "margin-top": "0.6rem" } }),
     el("p", { className: "section-lead", text: lesson.overview }),
-    reviewCount > 0
-      ? el("div", { className: "cultural-note" }, [
-          el("strong", { text: "Spiral Review Integrated: " }),
-          `This session automatically weaves in ${reviewCount} quick recall check${reviewCount === 1 ? "" : "s"} from earlier lessons to strengthen long-term memory.`,
-        ])
-      : null,
     el("h2", { text: "Key Grammar", style: { "font-size": "1.2rem" } }),
     el(
       "div",
@@ -492,11 +514,12 @@ function renderLessonOverview(root) {
       lesson.grammarHighlights.map((h) =>
         el("div", { className: "highlight-item" }, [
           el("h3", { text: h.heading }),
-          el("p", { text: h.body }),
+          h.body ? el("p", { text: h.body }) : null,
+          h.table ? renderGrammarTable(h.table, h.heading) : null,
         ])
       )
     ),
-    el("h2", { text: "Lesson Vocabulary (click any word to hear it)", style: { "font-size": "1.2rem" } }),
+    el("h2", { text: "Lesson Vocabulary", style: { "font-size": "1.2rem" } }),
     el("div", { className: "vocab-chips" }, vocabNodes),
     el("div", { className: "inline-actions" }, [beginBtn]),
   ]);
@@ -519,8 +542,8 @@ function renderLessonQuiz(root) {
     el("div", { className: "card-header" }, [
       exitBtn,
       el("span", {
-        className: `status-pill ${current.isReview ? "review" : ""}`,
-        text: current.isReview ? `Spiral Review · L${current.sourceLesson}` : `Question ${lessonQuizIndex + 1} / ${exercises.length}`,
+        className: "status-pill",
+        text: `Question ${lessonQuizIndex + 1} / ${exercises.length}`,
       }),
     ]),
     el("div", { className: "progress-track" }, [
@@ -554,7 +577,7 @@ function renderLessonQuiz(root) {
   function showFeedback(isCorrect, explanation) {
     lessonAnswered = true;
     if (isCorrect) lessonCorrectCount += 1;
-    // Update SRS card live when a Spiral Review prompt is answered
+    // Update SRS card live when a review item is answered
     if (current.isReview && current.reviewCardId && state.srsDeck.cards[current.reviewCardId]) {
       const updated = reviewCard(state.srsDeck.cards[current.reviewCardId], isCorrect ? "good" : "again");
       state.srsDeck.cards[current.reviewCardId] = updated;
@@ -709,7 +732,7 @@ function renderLessonComplete(root) {
     el("div", { className: "stat-value", text: `${scorePct}%`, style: { "font-size": "2.6rem", margin: "0.75rem 0" } }),
     el("p", {
       className: "section-lead",
-      text: `You answered ${lessonCorrectCount} of ${exercises.length} questions accurately. All ${lesson.vocabIds.length} words from this lesson are now scheduled in your spaced-repetition deck.`,
+      text: `You answered ${lessonCorrectCount} of ${exercises.length} questions accurately.`,
     }),
     el("div", { className: "inline-actions", style: { "justify-content": "center" } }, [listBtn, nextBtn]),
   ]);
@@ -894,7 +917,7 @@ function renderStoriesView(root) {
     el("h1", { text: "Graded Mini-Stories & Dialogues" }),
     el("p", {
       className: "section-lead",
-      text: "Read short Roman scenes aloud. Click any word for instant pronunciation and grammar analysis, and toggle English translations only when you need them.",
+      text: "Short Roman scenes and dialogues graded by lesson.",
     }),
     el(
       "div",
@@ -1145,12 +1168,12 @@ function renderTranslateView(root) {
     } else if (!lastAiResult) {
       resultsBox.appendChild(
         el("div", { className: "panel" }, [
-          el("h2", { text: `“${lastTranslateResult.query}” isn’t in the offline starter lexicon` }),
+          el("h2", { text: `No dictionary match for “${lastTranslateResult.query}”` }),
           el("p", {
             className: "muted-small",
             text: apiKey
-              ? "Click below to look it up with your configured Gemini AI key (gemini-helium)."
-              : "Configure an optional Gemini API key in Settings for open-ended AI translation of any English word or phrase.",
+              ? "Translate this word or phrase with Gemini."
+              : "Add a Gemini API key in Settings to translate words outside the built-in dictionary.",
           }),
           el("div", { className: "inline-actions", style: { "margin-top": "0.75rem" } }, [
             apiKey
@@ -1204,7 +1227,7 @@ function renderTranslateView(root) {
       el("h1", { text: "Translate to Latin" }),
       el("p", {
         className: "section-lead",
-        text: "Type any English word to translate into Classical Latin (with offline morphology & optional Gemini AI fallback). Click any result to hear it pronounced.",
+        text: "Look up English or Latin words, forms, and derivatives.",
       }),
       searchLandmark,
       quickRow,
@@ -1490,7 +1513,7 @@ function renderGrammarView(root) {
       el("h1", { text: "Grammar Reference & Ending Drills" }),
       el("p", {
         className: "section-lead",
-        text: "Click any form in the tables to hear its pronunciation and see its stress pattern.",
+        text: "Declension paradigms, verb conjugations, and ending practice.",
       }),
       tablist,
       declPanel,

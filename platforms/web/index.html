@@ -43,17 +43,12 @@
   </header>
 
   <main id="main-content" class="main-container" tabindex="-1">
-    <div class="tip-strip" role="note">
-      <span class="tip-icon" aria-hidden="true">🔊</span>
-      <span>Click <strong>any Latin word</strong> anywhere in lessons, stories, flashcards, or tables to hear it and inspect its grammar.</span>
-    </div>
-
     <div id="view-root" class="view-root"></div>
   </main>
 
   <footer class="site-footer">
     <div class="footer-inner">
-      <span class="footer-meta">Lingua Latīna <span id="app-version">v__APP_VERSION__</span> · Offline-first Latin Trainer</span>
+      <span class="footer-meta">Lingua Latīna <span id="app-version">v__APP_VERSION__</span></span>
       <div class="footer-links">
         <button type="button" class="link-btn" id="footer-settings-btn">Audio &amp; AI Settings</button>
         <a href="https://github.com/stevenhollett/latin_lessons/issues" target="_blank" rel="noopener noreferrer">Report Bug</a>
@@ -185,9 +180,8 @@
       <fieldset class="settings-group">
         <legend>Optional AI Translation (Gemini API)</legend>
         <p class="muted-small">
-          Offline translation works out of the box with 230+ core lemmas. For arbitrary words or phrases,
-          you may enter your own Gemini API key. It is stored only in this browser's <code>localStorage</code>
-          and sent directly to <code>generativelanguage.googleapis.com</code>.
+          Optional: add a Gemini API key to translate words or phrases outside the built-in dictionary.
+          Your key stays in this browser and is sent only to Google's Gemini API.
         </p>
         <label class="field-label" for="gemini-key-input">Gemini API Key</label>
         <div class="key-row">

@@ -567,6 +567,54 @@ h1 {
   font-size: 0.92rem;
 }
 
+.lesson-table-wrap {
+  margin-block-start: 0.55rem;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+
+.lesson-table {
+  inline-size: 100%;
+  border-collapse: collapse;
+  font-size: 0.92rem;
+}
+
+.lesson-table thead th {
+  text-align: start;
+  padding: 0.45rem 0.7rem;
+  font-size: 0.76rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  background: var(--surface-muted);
+  border-block-end: 1px solid var(--border);
+}
+
+.lesson-table tbody th,
+.lesson-table tbody td {
+  padding: 0.48rem 0.7rem;
+  text-align: start;
+  border-block-end: 1px solid var(--border);
+}
+
+.lesson-table tbody th {
+  font-weight: 600;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.lesson-table tbody tr:last-child th,
+.lesson-table tbody tr:last-child td {
+  border-block-end: 0;
+}
+
+.table-gloss {
+  color: var(--text-muted);
+  font-size: 0.86rem;
+}
+
 .vocab-chips {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
