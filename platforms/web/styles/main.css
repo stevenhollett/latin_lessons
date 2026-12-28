@@ -1118,7 +1118,8 @@ table.paradigm-table tbody th {
 .citation,
 .enclitic-note,
 .inspector-meanings,
-.morph-list {
+.morph-list,
+.inspector-example-en {
   cursor: text;
   user-select: text;
   -webkit-user-select: text;
@@ -1271,6 +1272,41 @@ table.paradigm-table tbody th {
   margin: 0;
   font-family: var(--font-serif);
   font-size: 1rem;
+}
+
+.inspector-example-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.35rem 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+  text-align: start;
+  max-inline-size: 100%;
+  transition: border-color 120ms ease, background-color 120ms ease;
+}
+
+.inspector-example-btn:hover,
+.inspector-example-btn.speaking {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.example-play-icon {
+  font-size: 0.88rem;
+  flex: none;
+}
+
+.inspector-example-en {
+  margin: 0.3rem 0 0;
+  font-size: 0.88rem;
+  color: var(--text-muted);
+  font-style: italic;
 }
 
 .inspector-footer {

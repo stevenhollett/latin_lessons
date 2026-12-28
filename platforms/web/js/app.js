@@ -43,7 +43,7 @@ import {
   saveState,
   setGeminiApiKey,
 } from "./storage.js";
-import { listAvailableVoices, speakLatinWord } from "./audio.js";
+import { listAvailableVoices, speakLatinPhrase, speakLatinWord } from "./audio.js";
 import { initVersionChecker, showToast } from "./notifications.js";
 import { translateWithGemini } from "./gemini.js";
 
@@ -268,7 +268,9 @@ function renderInspector(rawWord, customEntry = null, speakRate = 0.92, autoSpea
   const derivWrap = document.getElementById("inspector-deriv-wrap");
   const derivList = document.getElementById("inspector-derivs");
   const exWrap = document.getElementById("inspector-example-wrap");
+  const exBtn = document.getElementById("inspector-example-btn");
   const exEl = document.getElementById("inspector-example");
+  const exEnEl = document.getElementById("inspector-example-en");
   const srsBtn = document.getElementById("inspector-srs-btn");
 
   if (entry) {
@@ -305,10 +307,20 @@ function renderInspector(rawWord, customEntry = null, speakRate = 0.92, autoSpea
 
     if (exWrap && exEl) {
       if (entry.example) {
-        exEl.replaceChildren(renderClickablePassage(entry.example));
+        const formattedEx = formatLatin(entry.example, state.preferences.showMacrons);
+        exEl.textContent = formattedEx;
+        if (exBtn) {
+          exBtn.dataset.latinPhrase = entry.example;
+          exBtn.setAttribute("aria-label", `Listen to example phrase: ${formattedEx}`);
+        }
+        if (exEnEl) {
+          exEnEl.textContent = entry.exampleEnglish || "";
+          exEnEl.hidden = !entry.exampleEnglish;
+        }
         exWrap.hidden = false;
       } else {
         exWrap.hidden = true;
+        if (exEnEl) exEnEl.hidden = true;
       }
     }
 
@@ -326,6 +338,7 @@ function renderInspector(rawWord, customEntry = null, speakRate = 0.92, autoSpea
     if (morphWrap) morphWrap.hidden = true;
     if (derivWrap) derivWrap.hidden = true;
     if (exWrap) exWrap.hidden = true;
+    if (exEnEl) exEnEl.hidden = true;
     if (srsBtn) srsBtn.hidden = true;
   }
 
@@ -1807,6 +1820,14 @@ function setupEventListeners() {
   });
   document.getElementById("inspector-slow")?.addEventListener("click", () => {
     if (inspectorWordRaw) speakLatinWord(inspectorWordRaw, state.preferences.tradition, 0.62, state.preferences.voiceURI);
+  });
+  document.getElementById("inspector-example-btn")?.addEventListener("click", (ev) => {
+    const btn = ev.currentTarget;
+    const phrase = btn?.dataset?.latinPhrase;
+    if (!phrase) return;
+    btn.classList.add("speaking");
+    window.setTimeout(() => btn.classList.remove("speaking"), 900);
+    speakLatinPhrase(phrase, state.preferences.tradition, 0.9, state.preferences.voiceURI);
   });
   document.getElementById("insp-classical-btn")?.addEventListener("click", () => {
     state.preferences.tradition = "classical";

@@ -6,6 +6,16 @@ test("lexicon includes over 220 curated Classical Latin entries", () => {
   assert.ok(LEXICON.length >= 220, `Expected >= 220 entries, got ${LEXICON.length}`);
 });
 
+test("every lexicon entry has a non-empty Latin example and English translation", () => {
+  for (const entry of LEXICON) {
+    assert.ok(entry.example && entry.example.trim().length > 0, `Missing example for ${entry.id}`);
+    assert.ok(
+      entry.exampleEnglish && entry.exampleEnglish.trim().length > 0,
+      `Missing exampleEnglish for ${entry.id} (${entry.example})`
+    );
+  }
+});
+
 test("translateWord handles English -> Latin exact words, plurals, verbs, and synonyms", () => {
   const water = translateWord("water");
   assert.equal(water.direction, "en-to-la");

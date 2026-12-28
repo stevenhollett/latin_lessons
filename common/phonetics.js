@@ -844,4 +844,40 @@ export function tokenizeLatinPassage(text = "") {
   return tokens;
 }
 
+/**
+ * Produce voice-language-matched TTS strings for an entire Latin phrase or sentence,
+ * preserving spaces and punctuation pauses between words.
+ */
+export function pronounceLatinPhrase(rawPhrase, tradition = "classical") {
+  const mode = tradition === "ecclesiastical" ? "ecclesiastical" : "classical";
+  const tokens = tokenizeLatinPassage(String(rawPhrase ?? "").trim());
+  const tts = { la: "", it: "", es: "", en: "" };
+  const wordPhonetics = [];
+
+  for (const token of tokens) {
+    if (token.type === "word") {
+      const p = pronounceLatin(token.value, mode);
+      wordPhonetics.push(p);
+      tts.la += p.tts.la;
+      tts.it += p.tts.it;
+      tts.es += p.tts.es;
+      tts.en += p.tts.en;
+    } else {
+      tts.la += token.value;
+      tts.it += token.value;
+      tts.es += token.value;
+      tts.en += token.value;
+    }
+  }
+
+  return {
+    phrase: String(rawPhrase ?? "").trim(),
+    tradition: mode,
+    wordCount: wordPhonetics.length,
+    syllables: wordPhonetics.flatMap((p) => p.syllables),
+    stressedIndex: wordPhonetics[0]?.stressedIndex ?? 0,
+    tts,
+  };
+}
+
 export { DIPHTHONGS };

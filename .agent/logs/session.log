@@ -156,3 +156,15 @@ Actions and verification:
 - Added explicit user-select: text and cursor: text on definition/phonetic text elements inside .word-inspector in platforms/web/styles/main.css (keeping user-select: none on non-Latin buttons and cursor: pointer on card background).
 - Bumped version from 0.5.0 to 0.5.1 across VERSION, package.json, README.md, CHANGELOG.md, tests/web_bundle.test.mjs, and dist/web/version.json.
 - Added cold-start audio unit test and updated inspector/CSS assertions in tests/web_bundle.test.mjs; verified npm test (21/21 passing) and git diff --check.
+
+[2026-12-27] Session — Speak full example phrase on click and display English translation (v0.6.0)
+Prompt:
+- "The examples at the bottom of the pronunciation box are good, but clicking on them should read the entire phrase, and also the English translation of the phrase should be shown."
+
+Actions and verification:
+- Added pronounceLatinPhrase() in common/phonetics.js to transduce entire multi-word Latin phrases with preserved spaces and punctuation pauses across la/it/es/en.
+- Added speakLatinPhrase() in platforms/web/js/audio.js sharing the cold-start voice warmup and request-cancellation pipeline with speakLatinWord().
+- Added EXAMPLE_TRANSLATIONS covering all 308 lexicon entries in common/lexicon.js (assigning entry.exampleEnglish on initialization) and added exampleEnglish to the Gemini AI translation schema/result in platforms/web/js/gemini.js.
+- Replaced per-word clickable links inside #inspector-example-wrap with #inspector-example-btn (reading the entire phrase without closing the pop-up or changing the inspected word) and #inspector-example-en (selectable English translation below the phrase) in platforms/web/index.html, platforms/web/js/app.js, and platforms/web/styles/main.css.
+- Bumped version from 0.5.1 to 0.6.0 across VERSION, package.json, README.md, CHANGELOG.md, tests/web_bundle.test.mjs, and dist/web/version.json.
+- Added full-lexicon translation coverage test (tests/lexicon.test.mjs), phrase transduction test (tests/phonetics.test.mjs), speakLatinPhrase utterance test and HTML assertions (tests/web_bundle.test.mjs); verified npm test (23/23 passing) and git diff --check.

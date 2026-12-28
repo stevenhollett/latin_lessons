@@ -23,6 +23,7 @@ const RESPONSE_SCHEMA = {
       description: "Related English derivatives.",
     },
     example: { type: "string", description: "Short Classical Latin example sentence with macrons." },
+    exampleEnglish: { type: "string", description: "Natural English translation of the example sentence." },
     usageNote: { type: "string", description: "Brief grammar or cultural note for a beginner." },
   },
   required: ["latin", "citation", "pos", "meanings"],
@@ -88,6 +89,7 @@ export async function translateWithGemini(query, apiKey) {
     meanings: Array.isArray(parsed.meanings) ? parsed.meanings : [String(parsed.meanings ?? "")],
     derivatives: Array.isArray(parsed.derivatives) ? parsed.derivatives : [],
     example: parsed.example || "",
+    exampleEnglish: parsed.exampleEnglish || "",
     usageNote: parsed.usageNote || "",
     source: "gemini-helium",
   };

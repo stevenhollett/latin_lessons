@@ -2,6 +2,12 @@
 
 All notable changes to **Lingua Latīna** (`latin_lessons`) are documented in this file.
 
+## [0.6.0] - 2026-12-27 — Spoken Example Phrases & English Translations
+
+- Clicking the example at the bottom of the pronunciation pop-up now reads the entire Latin phrase aloud instead of switching to a single word.
+- Added English translations (`exampleEnglish`) for all 308 lexicon example phrases (and optional Gemini AI lookups) and displayed them beneath the Latin example in the pronunciation pop-up.
+- Added `pronounceLatinPhrase()` and `speakLatinPhrase()` to transduce full multi-word phrases with natural punctuation pauses across Latin, Italian, Spanish, and English TTS voices.
+
 ## [0.5.1] - 2026-12-27 — First-Click Pronunciation Audio & Pop-Up Text Selection Fix
 
 - Eagerly warm up `speechSynthesis.getVoices()` on startup and wait for asynchronous `voiceschanged` voice loading on cold-start clicks instead of playing the Web Audio oscillator cadence beep.

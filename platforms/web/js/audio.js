@@ -5,7 +5,7 @@
  * a Web Audio syllable-stress cadence cue when no voices exist.
  */
 
-import { pronounceLatin } from "../../../common/phonetics.js";
+import { pronounceLatin, pronounceLatinPhrase } from "../../../common/phonetics.js";
 
 let audioCtx = null;
 let activeSpeakRequestId = 0;
@@ -146,10 +146,9 @@ function speakWithUtterance(phonetic, chosenVoice, rate) {
   };
 }
 
-export function speakLatinWord(rawWord, tradition = "classical", rate = 0.92, preferredVoiceURI = "auto") {
+function speakPhoneticPayload(phonetic, hasContent, tradition, rate, preferredVoiceURI) {
   const requestId = ++activeSpeakRequestId;
-  const phonetic = pronounceLatin(rawWord, tradition);
-  if (!phonetic.word) return { method: "visual", spokenText: "", phonetic };
+  if (!hasContent) return { method: "visual", spokenText: "", phonetic };
 
   if ("speechSynthesis" in window && typeof SpeechSynthesisUtterance === "function") {
     try {
@@ -187,6 +186,16 @@ export function speakLatinWord(rawWord, tradition = "classical", rate = 0.92, pr
 
   const played = playSyllableCadence(phonetic, rate);
   return { method: played ? "cadence" : "visual", spokenText: phonetic.tts.it, phonetic };
+}
+
+export function speakLatinWord(rawWord, tradition = "classical", rate = 0.92, preferredVoiceURI = "auto") {
+  const phonetic = pronounceLatin(rawWord, tradition);
+  return speakPhoneticPayload(phonetic, Boolean(phonetic.word), tradition, rate, preferredVoiceURI);
+}
+
+export function speakLatinPhrase(rawPhrase, tradition = "classical", rate = 0.9, preferredVoiceURI = "auto") {
+  const phonetic = pronounceLatinPhrase(rawPhrase, tradition);
+  return speakPhoneticPayload(phonetic, phonetic.wordCount > 0, tradition, rate, preferredVoiceURI);
 }
 
 // Warm up voices list immediately (required by Chromium to kick off OS voice loading)

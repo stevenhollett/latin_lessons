@@ -6,6 +6,7 @@ import { CONJUGATION_PARADIGMS, DECLENSION_PARADIGMS } from "../common/paradigms
 import {
   formatLatin,
   pronounceLatin,
+  pronounceLatinPhrase,
   stripMacrons,
   syllabifyLatin,
   tokenizeLatinPassage,
@@ -156,4 +157,28 @@ test("pronounceLatin emits clean voice-language-matched TTS strings with no h-sp
       );
     }
   }
+});
+
+test("pronounceLatinPhrase preserves punctuation and spaces while transducing every word", () => {
+  const salveCl = pronounceLatinPhrase("Salvē, amīce!", "classical");
+  assert.equal(salveCl.wordCount, 2);
+  assert.equal(salveCl.tts.la, "salve, amice!");
+  assert.equal(salveCl.tts.it, "sàlwe, amìche!");
+  assert.equal(salveCl.tts.es, "sálwe, amíque!");
+  assert.match(salveCl.tts.en, /, /);
+  assert.ok(salveCl.tts.en.endsWith("!"));
+
+  const salveEc = pronounceLatinPhrase("Salvē, amīce!", "ecclesiastical");
+  assert.notEqual(salveEc.tts.it, salveCl.tts.it);
+  assert.match(salveEc.tts.it, /, /);
+
+  const veni = pronounceLatinPhrase("Vēnī, vīdī, vīcī!", "classical");
+  assert.equal(veni.wordCount, 3);
+  assert.equal(veni.tts.la, "veni, vidi, vici!");
+  assert.equal(veni.tts.it, "wéni, wìdi, wìchi!");
+
+  const puella = pronounceLatinPhrase("Puella et puer rīdent.", "classical");
+  assert.equal(puella.wordCount, 4);
+  assert.equal(puella.tts.it, "puèlla et pùer rìdent.");
+  assert.equal(puella.tts.es, "puéla et púer rídent.");
 });

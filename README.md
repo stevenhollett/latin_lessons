@@ -1,6 +1,6 @@
 # Latin Lessons (Lingua Latīna)
 
-[![Version](https://img.shields.io/badge/version-0.5.1-blue.svg)](./VERSION)
+[![Version](https://img.shields.io/badge/version-0.6.0-blue.svg)](./VERSION)
 
 **Live App**: <https://stevenhollett.github.io/latin_lessons/>
 
