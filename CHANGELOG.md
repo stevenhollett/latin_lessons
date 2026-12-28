@@ -1,0 +1,56 @@
+# Changelog
+
+All notable changes to **Lingua Latīna** (`latin_lessons`) are documented in this file.
+
+## [0.5.0] - 2026-12-27 — Clickable Version Changelog & Rules Sync
+
+- Made the footer version indicator clickable to open an accessible in-app Changelog modal displaying all release notes.
+- Added shared `common/changelog.js` parser with build-time injection of canonical root `CHANGELOG.md` and `CHANGELOG.md` publishing to `dist/web/`.
+- Added build validation ensuring `CHANGELOG.md` contains an entry matching `VERSION`.
+- Added `$VERSION_CHANGELOG` to upstream `agents` (`v1.16.0`), updated `.agents-rules`, and synced root `AGENTS.md`.
+
+## [0.4.2] - 2026-12-27 — Tap Anywhere on Pronunciation Pop-Up to Close
+
+- Enabled closing the pronunciation pop-up by tapping or clicking anywhere on the card, while keeping action buttons and text selection usable.
+- Added fallback outside-click and `Escape` dismissal for browsers without native Popover API support.
+- Added pointer cursor and disabled full-card mobile tap highlight on `.word-inspector`.
+
+## [0.4.1] - 2026-12-27 — Cache-Bypassing Version Update Reload
+
+- Added build-time `?v=<version>` cache-busting query parameters on built HTML stylesheet/script URLs and relative ES module imports in `dist/web/`.
+- Updated "Refresh to update" to pre-revalidate `index.html` with `cache: "reload"` and navigate with cache-busting params that clean themselves up on boot.
+- Added regression tests covering asset cache-busting and reload handling.
+
+## [0.4.0] - 2026-12-27 — Structured Lesson Grammar Tables & Cleaner UI Copy
+
+- Converted inline grammar and paradigm lists across Lessons 1–8 (including the present tense of *sum*) into structured tables with clickable Latin cells.
+- Removed the global "Click any Latin word..." banner and internal review/debug labels while keeping background spaced-repetition review active.
+
+## [0.3.0] - 2026-12-26 — Live GitHub Pages Deployment
+
+- Added GitHub Actions workflow `.github/workflows/pages.yml` and emitted `dist/web/.nojekyll` to deploy automatically to GitHub Pages.
+- Published the live app at `https://stevenhollett.github.io/latin_lessons/` and documented the URL in `README.md`.
+
+## [0.2.3] - 2026-12-26 — Voice-Matched Classical & Ecclesiastical TTS Phonetics
+
+- Replaced English-only TTS respellings with voice-language-matched transduction (`la`, `it`, `es`, `en`) so Romance voices never spell out English clusters.
+- Added a Speech Voice selector in Settings and separated `exampleLatin` / `exampleEnglish` fields in grammar paradigms.
+
+## [0.2.2] - 2026-12-26 — Single-Syllable & Zero-Vowel Pronunciation Fix
+
+- Fixed `syllabifyLatin` early returns missing `syllableUnitSlices` for short words like `et`, `nōn`, `tū`, `sum`, `est`, and `rēx`.
+- Added full-corpus pronunciation tests across all lesson, story, and lexicon tokens.
+
+## [0.2.1] - 2026-12-26 — Interactive Startup Fix & Automated Syntax Checks
+
+- Quoted `"aria-label"` object keys in `platforms/web/js/app.js` that caused a parse-time `SyntaxError`.
+- Added a `file://` local-server notice in `index.html` and automated `node --check` validation across all JS/MJS files.
+
+## [0.2.0] - 2026-12-26 — Initial Lingua Latīna Learning Application
+
+- Built offline-first Classical and Ecclesiastical Latin web app with click-to-pronounce inspector, 230+ lemma lexicon and translator (with optional Gemini API fallback), 8 progressive lessons, SM-2 spaced-repetition review deck, 6 graded mini-stories, and interactive declension/conjugation tables with ending drills.
+- Added non-blocking toast notifications, version update checker, dark/light theme support, and automated test suite.
+
+## [0.1.0] - 2026-12-26 — Multi-Platform Repository Scaffold
+
+- Initialized repository with `.agents-rules` submodule, multi-platform directory layout (`common/`, `platforms/web/`, gitignored `dist/`), canonical `VERSION`, and bug-reporting documentation.

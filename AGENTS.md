@@ -102,6 +102,10 @@
   - **`PATCH`**: Bug fixes, rule clarifications, minor refactors, or documentation adjustments.
 - Applies to this repository and projects adopting these rules across relevant build manifests (e.g., `package.json`, `pyproject.toml`, `Cargo.toml`), documentation, and visible version badges/footers.
 
+## Clickable Version Changelog (`$VERSION_CHANGELOG`)
+- Projects must maintain a human-readable changelog (e.g., `CHANGELOG.md` at the repository root) updated alongside every version bump (`$BUMP_VERSION`).
+- In user-facing applications displaying a visible version indicator or footer badge (e.g., `v1.2.0` at the bottom of a web, desktop, or mobile UI), clicking or activating the version number must open and display the project's changelog in an accessible in-app view or modal/dialog (never via `window.alert()`).
+
 ## Prompt & History Tracking (`$COMMIT_PROVENANCE` / `$LOG_SESSION`)
 - Projects adopting these rules must track prompt provenance and session turn history.
 - **Default Tracking Mode (Option C — Hybrid)**: By default, all projects adopting these rules employ hybrid tracking (both commit message provenance and a local session log file). Agents MUST NOT prompt the user to choose a tracking method and MUST automatically apply Option C:
@@ -130,6 +134,6 @@
 - **Project Identifier**: `latin_lessons`
 - **Repository**: `git@github.com:stevenhollett/latin_lessons.git`
 - **Bug Reporting (`$BUG_REPORTING`)**: `https://github.com/stevenhollett/latin_lessons/issues`
-- **Rules Submodule (`$LATEST_AGENTS`)**: `.agents-rules` (`git@github.com:stevenhollett/agents.git`, tracking latest `main`, unpinned; synced with template `v1.15.0`)
+- **Rules Submodule (`$LATEST_AGENTS`)**: `.agents-rules` (`git@github.com:stevenhollett/agents.git`, tracking latest `main`, unpinned; synced with template `v1.16.0`)
 - **Notes Directory (`$USER_NOTES`)**: `notes/`
 - **Session Log (`$LOG_SESSION`)**: `.agent/logs/session.log`

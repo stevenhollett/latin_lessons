@@ -48,7 +48,7 @@
 
   <footer class="site-footer">
     <div class="footer-inner">
-      <span class="footer-meta">Lingua Latīna <span id="app-version">v__APP_VERSION__</span></span>
+      <span class="footer-meta">Lingua Latīna <button type="button" class="link-btn version-btn" id="app-version" aria-haspopup="dialog" aria-label="v__APP_VERSION__ — View changelog">v__APP_VERSION__</button></span>
       <div class="footer-links">
         <button type="button" class="link-btn" id="footer-settings-btn">Audio &amp; AI Settings</button>
         <a href="https://github.com/stevenhollett/latin_lessons/issues" target="_blank" rel="noopener noreferrer">Report Bug</a>
@@ -193,6 +193,20 @@
       <div class="dialog-actions">
         <button type="submit" value="cancel" class="btn btn-secondary">Cancel</button>
         <button type="button" id="save-settings-btn" class="btn btn-primary" autofocus>Save Settings</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Modal Changelog Dialog ($VERSION_CHANGELOG) -->
+  <dialog id="changelog-dialog" class="settings-dialog changelog-dialog" closedby="any" aria-labelledby="changelog-title">
+    <form method="dialog" class="settings-form changelog-form">
+      <div class="dialog-header">
+        <h1 id="changelog-title">Changelog</h1>
+        <button type="submit" value="close" class="close-btn" aria-label="Close changelog">×</button>
+      </div>
+      <div id="changelog-list" class="changelog-list" role="region" aria-labelledby="changelog-title" tabindex="0"></div>
+      <div class="dialog-actions">
+        <button type="submit" value="close" class="btn btn-primary">Close</button>
       </div>
     </form>
   </dialog>

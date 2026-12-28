@@ -44,9 +44,15 @@ function appendModuleVersionInJs(code, version) {
 export function build() {
   const version = fs.readFileSync(path.join(ROOT, "VERSION"), "utf8").trim();
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8"));
+  const changelogMd = fs.readFileSync(path.join(ROOT, "CHANGELOG.md"), "utf8");
 
   if (pkg.version !== version) {
     throw new Error(`Version mismatch: VERSION (${version}) !== package.json (${pkg.version})`);
+  }
+
+  const escapedVer = version.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  if (!new RegExp(`^##\\s+\\[?${escapedVer}\\]?\\b`, "m").test(changelogMd)) {
+    throw new Error(`CHANGELOG.md is missing an entry for version ${version}`);
   }
 
   const distWeb = path.join(ROOT, "dist", "web");
@@ -73,10 +79,15 @@ export function build() {
   // Copy shared core modules once into dist/web/common/ (no source duplication)
   copyDirTransformed(path.join(ROOT, "common"), path.join(distWeb, "common"), (srcPath) => {
     if (srcPath.endsWith(".js")) {
-      return appendModuleVersionInJs(fs.readFileSync(srcPath, "utf8"), version);
+      let text = fs.readFileSync(srcPath, "utf8");
+      text = text.replace('"__CHANGELOG_MD__"', () => JSON.stringify(changelogMd));
+      return appendModuleVersionInJs(text, version);
     }
     return null;
   });
+
+  // Publish canonical CHANGELOG.md alongside dist/web/
+  fs.writeFileSync(path.join(distWeb, "CHANGELOG.md"), changelogMd, "utf8");
 
   // Emit HTTP-accessible version.json at deployed app root ($RELEASE_VERSION)
   fs.writeFileSync(

@@ -32,6 +32,7 @@ import {
   LESSONS,
 } from "../../../common/curriculum.js";
 import { STORIES } from "../../../common/stories.js";
+import { getChangelogEntries } from "../../../common/changelog.js";
 
 import {
   applyColorScheme,
@@ -172,8 +173,11 @@ function syncChrome() {
     }
   });
 
-  const versionSpan = document.getElementById("app-version");
-  if (versionSpan) versionSpan.textContent = `v${APP_VERSION}`;
+  const versionBtn = document.getElementById("app-version");
+  if (versionBtn) {
+    versionBtn.textContent = `v${APP_VERSION}`;
+    versionBtn.setAttribute("aria-label", `v${APP_VERSION} — View changelog`);
+  }
 }
 
 // --- Word Inspector Popover ---
@@ -1557,8 +1561,56 @@ function renderActiveView() {
   }
 }
 
-// --- Settings Dialog (Modern Web Guidance: native <dialog> + closedby fallback) ---
+// --- Settings & Changelog Dialogs (Modern Web Guidance: native <dialog> + closedby fallback) ---
 const settingsDialog = document.getElementById("settings-dialog");
+const changelogDialog = document.getElementById("changelog-dialog");
+
+function attachDialogBackdropFallback(dialogEl) {
+  if (!dialogEl || "closedBy" in HTMLDialogElement.prototype) return;
+  let pressedOutside = false;
+  const isOutside = (ev) => {
+    const r = dialogEl.getBoundingClientRect();
+    return ev.clientX < r.left || ev.clientX > r.right || ev.clientY < r.top || ev.clientY > r.bottom;
+  };
+  dialogEl.addEventListener("pointerdown", (ev) => {
+    pressedOutside = isOutside(ev);
+  });
+  dialogEl.addEventListener("pointerup", (ev) => {
+    if (pressedOutside && isOutside(ev)) dialogEl.close();
+  });
+}
+
+function openChangelogDialog() {
+  if (!changelogDialog) return;
+  const listEl = document.getElementById("changelog-list");
+  if (listEl) {
+    const entries = getChangelogEntries();
+    if (entries.length === 0) {
+      listEl.replaceChildren(el("p", { className: "muted-small", text: "No changelog entries available." }));
+    } else {
+      listEl.replaceChildren(
+        ...entries.map((entry) =>
+          el("article", { className: "changelog-entry" }, [
+            el("div", { className: "changelog-entry-head" }, [
+              el("span", { className: "changelog-ver", text: `v${entry.version}` }),
+              entry.version === APP_VERSION ? el("span", { className: "tag", text: "Current" }) : null,
+              entry.title ? el("span", { className: "changelog-title-text", text: entry.title }) : null,
+              entry.date ? el("span", { className: "changelog-date", text: entry.date }) : null,
+            ]),
+            entry.items.length
+              ? el("ul", { className: "changelog-items" }, entry.items.map((item) => el("li", { text: item })))
+              : null,
+          ])
+        )
+      );
+    }
+  }
+  if (typeof changelogDialog.showModal === "function") {
+    changelogDialog.showModal();
+  } else {
+    changelogDialog.setAttribute("open", "");
+  }
+}
 
 function updateSystemSchemeLabel() {
   const lbl = document.getElementById("system-scheme-label");
@@ -1703,9 +1755,10 @@ function setupEventListeners() {
     showToast({ message: `Added “${inspectorEntry.latin}” to your review deck.`, type: "success" });
   });
 
-  // Settings modal triggers & handlers
+  // Settings & changelog modal triggers & handlers
   document.getElementById("settings-btn")?.addEventListener("click", openSettingsDialog);
   document.getElementById("footer-settings-btn")?.addEventListener("click", openSettingsDialog);
+  document.getElementById("app-version")?.addEventListener("click", openChangelogDialog);
 
   document.getElementById("test-audio-btn")?.addEventListener("click", () => {
     const voiceChoice = document.getElementById("setting-voice")?.value || state.preferences.voiceURI;
@@ -1753,21 +1806,13 @@ function setupEventListeners() {
   settingsDialog?.addEventListener("close", () => {
     settingsDialog.returnValue = "";
   });
+  changelogDialog?.addEventListener("close", () => {
+    changelogDialog.returnValue = "";
+  });
 
   // Mandatory fallback for browsers without <dialog closedby="any">
-  if (settingsDialog && !("closedBy" in HTMLDialogElement.prototype)) {
-    let pressedOutside = false;
-    const isOutside = (ev) => {
-      const r = settingsDialog.getBoundingClientRect();
-      return ev.clientX < r.left || ev.clientX > r.right || ev.clientY < r.top || ev.clientY > r.bottom;
-    };
-    settingsDialog.addEventListener("pointerdown", (ev) => {
-      pressedOutside = isOutside(ev);
-    });
-    settingsDialog.addEventListener("pointerup", (ev) => {
-      if (pressedOutside && isOutside(ev)) settingsDialog.close();
-    });
-  }
+  attachDialogBackdropFallback(settingsDialog);
+  attachDialogBackdropFallback(changelogDialog);
 
   // Keep OS theme & cross-tab color scheme changes live
   window.matchMedia?.("(prefers-color-scheme: dark)").addEventListener?.("change", updateSystemSchemeLabel);

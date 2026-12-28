@@ -128,3 +128,17 @@ Actions and verification:
 - Bumped version from 0.4.1 to 0.4.2 across VERSION, package.json, README.md, tests/web_bundle.test.mjs, and dist/web/version.json.
 - Added assertion in tests/web_bundle.test.mjs verifying the inspector tap-anywhere-to-close handler is present in dist/web/js/app.js.
 - Verified npm test (19/19 passing) and clean CSS diff affecting only .word-inspector.
+
+[2026-12-27] Session — Add $VERSION_CHANGELOG to upstream agents and implement clickable version changelog (v0.5.0)
+Prompt:
+- "Clicking on the version number at the bottom is supposed to bring up the change log. I thought I had made this a change in the upstream agents. If I haven't, please make that change and commit it there as well."
+
+Actions and verification:
+- Confirmed upstream agents (b40e699, v1.15.0) did not yet contain a clickable version changelog rule.
+- Added $VERSION_CHANGELOG to upstream agents (.agents-rules / git@github.com:stevenhollett/agents.git), added CHANGELOG.md, bumped rules VERSION to 1.16.0, pushed c53f20f to origin/main, and fast-forwarded d:\agents.
+- Synced root AGENTS.md with $VERSION_CHANGELOG and updated template version to v1.16.0.
+- Bumped latin_lessons version from 0.4.2 to 0.5.0 across VERSION, package.json, README.md, tests/web_bundle.test.mjs, and dist/web/version.json.
+- Created canonical root CHANGELOG.md (0.1.0 through 0.5.0) and shared common/changelog.js parser.
+- Updated scripts/build.mjs to validate that CHANGELOG.md has an entry for VERSION, inject root CHANGELOG.md into dist/web/common/changelog.js, and publish dist/web/CHANGELOG.md; added .md MIME type to scripts/serve.mjs.
+- Converted footer #app-version into a button opening accessible modal #changelog-dialog (closedby="any" + shared attachDialogBackdropFallback() helper for browsers without closedby) styled in platforms/web/styles/main.css and populated safely via el(...) DOM building in platforms/web/js/app.js.
+- Expanded tests/web_bundle.test.mjs with changelog parsing/injection/dialog assertions and /CHANGELOG.md HTTP smoke test; verified npm test (20/20 passing) and git diff --check.
