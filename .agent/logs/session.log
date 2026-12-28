@@ -99,3 +99,18 @@ Actions and verification:
 - Added Lesson 2 sum table assertion in tests/srs_and_curriculum.test.mjs and UI copy regression assertions in tests/web_bundle.test.mjs.
 - Bumped version from 0.3.0 to 0.4.0 across VERSION, package.json, README.md, tests/web_bundle.test.mjs, and dist/web/version.json.
 - Verified npm test (18/18 passing) and live browser checks on http://127.0.0.1:4174 (0 console errors).
+
+[2026-12-27] Session — Fix "Refresh to update" cache bypass and cache-bust built assets (v0.4.1)
+Prompt:
+- "I get a refresh-to-update button to press but it doesn't actually do anything and I'm still on version 0.3."
+
+Root cause:
+- GitHub Pages serves static HTML, CSS, and JS modules with Cache-Control: max-age=600. initVersionChecker fetched ./version.json with cache: "no-store" and detected newer releases immediately, but clicking "Refresh to update" called bare window.location.reload() while index.html and ES module imports lacked ?v=<version> query parameters, causing browsers to reuse stale cached HTML/ES modules.
+
+Actions and verification:
+- Added appendAssetVersionInHtml() and appendModuleVersionInJs() in scripts/build.mjs to emit ?v=<version> on built dist/web/index.html CSS/JS URLs and all relative ES module imports inside dist/web/js/ and dist/web/common/.
+- Updated platforms/web/js/notifications.js with async action handling (disabling button and showing "Updating…"), cache-busted ./version.json?t=<timestamp> checks, and exported forceUpdateReload() which pre-revalidates the page URL and ./index.html with { cache: "reload" } before calling window.location.replace() with v and t query params.
+- Added URL query cleanup (removing temporary v and t params via window.history.replaceState) on boot in platforms/web/js/app.js.
+- Bumped version from 0.4.0 to 0.4.1 across VERSION, package.json, README.md, tests/web_bundle.test.mjs, and dist/web/version.json.
+- Added cache-busting and reload-handler regression assertions plus query-string HTTP smoke tests in tests/web_bundle.test.mjs.
+- Verified npm test (19/19 passing) and browser check on http://127.0.0.1:4174/?v=0.4.1&t=12345 (footer v0.4.1, 0 console errors, query string cleaned to "", all 12 CSS/JS resources loaded with ?v=0.4.1).
