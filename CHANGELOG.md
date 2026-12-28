@@ -2,6 +2,12 @@
 
 All notable changes to **Lingua Latīna** (`latin_lessons`) are documented in this file.
 
+## [0.9.1] - 2026-12-28 — Single Natural Voice Selection (Avoid Robotic Desktop SAPI)
+
+- Added voice-quality ranking in `pickVoice()` so Auto mode prefers smooth natural/neural/cloud voices (such as `Google US English`, `Microsoft Aria Online (Natural)`, and Apple `Enhanced`/`Samantha`) over choppy legacy Windows desktop SAPI voices like `Microsoft David` / `Microsoft Zira` even when legacy voices appear earlier in `speechSynthesis.getVoices()`.
+- Unified Auto mode to use **one single consistent voice** across every Latin word, phrase, and tradition (Classical and Ecclesiastical) without switching speakers mid-lesson.
+- Added Ecclesiastical English overrides for short words (`sī`, `sē`, `mē`, `tē`, `dē`) and long `ī` rendering (`rejeenah`), verified at 0/861 acronyms across both traditions.
+
 ## [0.9.0] - 2026-12-28 — Beginner Explanations in the Grammar Reference
 
 - Added collapsible plain-English guides ("What is a declension?", "What is a conjugation?", and "Why practice ending drills?") at the top of each Grammar tab explaining what each concept is, when and how to use it, and clickable Latin examples.

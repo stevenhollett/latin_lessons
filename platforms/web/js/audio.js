@@ -58,7 +58,47 @@ function waitForVoices(timeoutMs = 1200) {
   });
 }
 
-function pickVoice(voices, tradition, preferredVoiceURI = "auto", phonetic = null) {
+const HIGH_QUALITY_VOICE_RE = /\b(natural|neural|online|enhanced|premium|siri)\b/i;
+const GOOGLE_VOICE_RE = /^google\b/i;
+const GOOD_APPLE_VOICE_RE = /\b(samantha|ava|allison|alex|daniel|karen|moira|tessa|serena|victoria)\b/i;
+const LEGACY_ROBOTIC_VOICE_RE =
+  /\b(microsoft\s+(david|zira|mark|george|hazel|susan|richard|heera|ravi|catherine|james|linda|sean)|espeak|festival)\b/i;
+
+function scoreVoiceQuality(voice) {
+  const name = String(voice?.name ?? "");
+  let score = 0;
+  if (HIGH_QUALITY_VOICE_RE.test(name)) score += 100;
+  else if (GOOGLE_VOICE_RE.test(name)) score += 90;
+  else if (GOOD_APPLE_VOICE_RE.test(name)) score += 40;
+
+  if (voice?.localService === false) score += 20;
+  if (LEGACY_ROBOTIC_VOICE_RE.test(name) && !HIGH_QUALITY_VOICE_RE.test(name)) score -= 50;
+  return score;
+}
+
+function findBestVoiceForLang(voices, targetLang) {
+  const target = targetLang.toLowerCase();
+  const matches = target.includes("-")
+    ? voices.filter((v) => v.lang?.toLowerCase().replace("_", "-") === target)
+    : voices.filter((v) => {
+        const normalized = v.lang?.toLowerCase().replace("_", "-") ?? "";
+        return normalized === target || normalized.startsWith(`${target}-`);
+      });
+  if (matches.length === 0) return null;
+
+  let best = matches[0];
+  let bestScore = scoreVoiceQuality(best);
+  for (let i = 1; i < matches.length; i += 1) {
+    const score = scoreVoiceQuality(matches[i]);
+    if (score > bestScore) {
+      best = matches[i];
+      bestScore = score;
+    }
+  }
+  return best;
+}
+
+export function pickVoice(voices, tradition, preferredVoiceURI = "auto") {
   if (!voices || voices.length === 0) return null;
 
   if (preferredVoiceURI && preferredVoiceURI !== "auto") {
@@ -66,22 +106,13 @@ function pickVoice(voices, tradition, preferredVoiceURI = "auto", phonetic = nul
     if (manual) return manual;
   }
 
-  // Classical Restored Latin uses English TTS by default (native /w/, /h/, /j/, and heavy codas
-  // like "oorps", with zero Romance acronym-spelling or diacritic-naming failures).
-  // Ecclesiastical Latin matches Italian (v=/v/, soft c/g, gn, sc) except for heavy Romance codas.
-  const preferredLangs =
-    phonetic?.preferEnglishTts || tradition !== "ecclesiastical"
-      ? ["la", "en-US", "en-GB", "en", "es-US", "es-MX", "es-ES", "es", "it-IT", "it"]
-      : ["la", "it-IT", "it", "es-US", "es-MX", "es-ES", "es", "en-US", "en-GB", "en"];
+  // Always pick ONE single highest-quality voice across the entire app (preferring natural/neural/Google
+  // voices over choppy legacy desktop SAPI voices like Microsoft David) so every word and phrase
+  // speaks consistently in both Classical and Ecclesiastical modes without switching speakers.
+  const preferredLangs = ["la", "en-US", "en-GB", "en", "es-US", "es-MX", "es-ES", "es", "it-IT", "it"];
 
   for (const lang of preferredLangs) {
-    const target = lang.toLowerCase();
-    const match = target.includes("-")
-      ? voices.find((v) => v.lang?.toLowerCase().replace("_", "-") === target)
-      : voices.find((v) => {
-          const normalized = v.lang?.toLowerCase().replace("_", "-") ?? "";
-          return normalized === target || normalized.startsWith(`${target}-`);
-        });
+    const match = findBestVoiceForLang(voices, lang);
     if (match) return match;
   }
   return voices[0];
@@ -162,7 +193,7 @@ function speakPhoneticPayload(phonetic, hasContent, tradition, rate, preferredVo
   if ("speechSynthesis" in window && typeof SpeechSynthesisUtterance === "function") {
     try {
       const voices = listAvailableVoices();
-      const chosen = pickVoice(voices, tradition, preferredVoiceURI, phonetic);
+      const chosen = pickVoice(voices, tradition, preferredVoiceURI);
       if (chosen) {
         return speakWithUtterance(phonetic, chosen, rate);
       }
@@ -174,21 +205,17 @@ function speakPhoneticPayload(phonetic, hasContent, tradition, rate, preferredVo
           return { method: "cancelled", spokenText: "", phonetic };
         }
         try {
-          const loadedChoice = pickVoice(loadedVoices, tradition, preferredVoiceURI, phonetic);
+          const loadedChoice = pickVoice(loadedVoices, tradition, preferredVoiceURI);
           return speakWithUtterance(phonetic, loadedChoice, rate);
         } catch {
           return { method: "visual", spokenText: "", phonetic };
         }
       });
 
-      const fallbackSpoken =
-        phonetic?.preferEnglishTts || tradition !== "ecclesiastical"
-          ? phonetic.tts.en
-          : phonetic.tts.it;
       return {
         method: "speech",
         voiceName: "Loading voice…",
-        spokenText: fallbackSpoken,
+        spokenText: phonetic.tts.en,
         phonetic,
         ready,
       };
@@ -198,11 +225,7 @@ function speakPhoneticPayload(phonetic, hasContent, tradition, rate, preferredVo
   }
 
   const played = playSyllableCadence(phonetic, rate);
-  const fallbackSpoken =
-    phonetic?.preferEnglishTts || tradition !== "ecclesiastical"
-      ? phonetic.tts.en
-      : phonetic.tts.it;
-  return { method: played ? "cadence" : "visual", spokenText: fallbackSpoken, phonetic };
+  return { method: played ? "cadence" : "visual", spokenText: phonetic.tts.en, phonetic };
 }
 
 export function speakLatinWord(rawWord, tradition = "classical", rate = 0.92, preferredVoiceURI = "auto") {

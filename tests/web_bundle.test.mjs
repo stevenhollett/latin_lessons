@@ -6,7 +6,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createAppServer } from "../scripts/serve.mjs";
 import { parseChangelog } from "../common/changelog.js";
-import { speakLatinPhrase, speakLatinWord, warmUpSpeechVoices } from "../platforms/web/js/audio.js";
+import { pickVoice, speakLatinPhrase, speakLatinWord, warmUpSpeechVoices } from "../platforms/web/js/audio.js";
 import { clearLearningProgress, createDefaultState, loadState, saveState } from "../platforms/web/js/storage.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -28,7 +28,7 @@ test("version metadata stays synchronized across VERSION, package.json, and dist
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8"));
   const distVer = JSON.parse(fs.readFileSync(path.join(DIST_WEB, "version.json"), "utf8"));
 
-  assert.equal(rootVer, "0.9.0");
+  assert.equal(rootVer, "0.9.1");
   assert.equal(pkg.version, rootVer);
   assert.equal(distVer.version, rootVer);
   assert.equal(fs.existsSync(path.join(DIST_WEB, ".nojekyll")), true, "Missing dist/web/.nojekyll for GitHub Pages");
@@ -76,7 +76,7 @@ test("project obeys $NO_BROWSER_ALERTS, $BUG_REPORTING, Modern Web Guidance, and
   assert.match(indexHtml, /rel="noopener noreferrer"/);
   assert.match(indexHtml, /<meta name="color-scheme" content="light dark">/);
   assert.match(indexHtml, /<dialog[^>]+closedby="any"/);
-  assert.match(indexHtml, /v0\.9\.0/);
+  assert.match(indexHtml, /v0\.9\.1/);
   assert.match(indexHtml, /id="inspector-example-btn"/);
   assert.match(indexHtml, /id="inspector-example-en"/);
   assert.match(indexHtml, /id="clear-progress-btn"/);
@@ -102,15 +102,15 @@ test("CHANGELOG.md stays synced, parsed, and injected without duplicating source
   assert.equal(distChangelog, rootChangelog);
 
   const entries = parseChangelog(rootChangelog);
-  assert.ok(entries.length >= 18, `Expected at least 18 changelog entries, got ${entries.length}`);
-  assert.equal(entries[0].version, "0.9.0");
+  assert.ok(entries.length >= 19, `Expected at least 19 changelog entries, got ${entries.length}`);
+  assert.equal(entries[0].version, "0.9.1");
   for (const entry of entries) {
     assert.ok(entry.items.length > 0, `Changelog entry v${entry.version} has no items`);
   }
 
   const builtChangelogModule = fs.readFileSync(path.join(DIST_WEB, "common", "changelog.js"), "utf8");
   assert.doesNotMatch(builtChangelogModule, /const RAW_CHANGELOG = "__CHANGELOG_MD__"/);
-  assert.match(builtChangelogModule, /0\.9\.0/);
+  assert.match(builtChangelogModule, /0\.9\.1/);
 });
 
 test("storage upgrades legacy v0.6 payloads and round-trips mid-lesson progress across reloads", () => {
@@ -290,9 +290,11 @@ test("audio module warms up voices and waits for cold-start loading instead of p
 
     setTimeout(() => {
       voices = [
-        { name: "Test Italian", lang: "it-IT", voiceURI: "it-test" },
-        { name: "Test Spanish US", lang: "es-US", voiceURI: "es-us-test" },
-        { name: "Test English", lang: "en-US", voiceURI: "en-us-test" },
+        { name: "Microsoft David - English (United States)", lang: "en-US", voiceURI: "ms-david", localService: true },
+        { name: "Microsoft Zira - English (United States)", lang: "en-US", voiceURI: "ms-zira", localService: true },
+        { name: "Google US English", lang: "en-US", voiceURI: "google-us", localService: false },
+        { name: "Google italiano", lang: "it-IT", voiceURI: "google-it", localService: false },
+        { name: "Google español de Estados Unidos", lang: "es-US", voiceURI: "google-es-us", localService: false },
       ];
       for (const fn of listeners.get("voiceschanged") || []) fn();
     }, 25);
@@ -300,46 +302,49 @@ test("audio module warms up voices and waits for cold-start loading instead of p
     const [firstRes, secondRes] = await Promise.all([first.ready, second.ready]);
     assert.equal(firstRes.method, "cancelled");
     assert.equal(secondRes.method, "speech");
-    assert.equal(secondRes.voiceName, "Test English");
+    // Must prefer natural Google US English over earlier robotic Microsoft David
+    assert.equal(secondRes.voiceName, "Google US English");
     assert.equal(spoken.length, 1);
-    assert.equal(spoken[0].voice.name, "Test English");
+    assert.equal(spoken[0].voice.name, "Google US English");
     assert.equal(audioCtxCreated, 0);
 
-    // Classical vēnī and puer prefer English voice with accent-free phonetic respellings
+    // Every word, phrase, and tradition uses that exact same single natural voice
     const veniClRes = speakLatinWord("vēnī", "classical");
-    assert.equal(veniClRes.method, "speech");
-    assert.equal(veniClRes.voiceName, "Test English");
+    assert.equal(veniClRes.voiceName, "Google US English");
     assert.equal(veniClRes.spokenText, "waynee");
 
     const puerClRes = speakLatinWord("puer", "classical");
-    assert.equal(puerClRes.method, "speech");
-    assert.equal(puerClRes.voiceName, "Test English");
+    assert.equal(puerClRes.voiceName, "Google US English");
     assert.equal(puerClRes.spokenText, "poower");
 
-    // Ecclesiastical vēnī prefers Italian voice directly (unaccented)
+    const puellaClRes = speakLatinWord("puella", "classical");
+    assert.equal(puellaClRes.voiceName, "Google US English");
+    assert.equal(puellaClRes.spokenText, "poowellah");
+
+    const urbsClRes = speakLatinWord("urbs", "classical");
+    assert.equal(urbsClRes.voiceName, "Google US English");
+    assert.equal(urbsClRes.spokenText, "oorps");
+
     const veniEcRes = speakLatinWord("vēnī", "ecclesiastical");
-    assert.equal(veniEcRes.method, "speech");
-    assert.equal(veniEcRes.voiceName, "Test Italian");
-    assert.equal(veniEcRes.spokenText, "veni");
+    assert.equal(veniEcRes.voiceName, "Google US English");
+    assert.equal(veniEcRes.spokenText, "vehnee");
 
-    // Heavy 3-consonant coda ("urbs") routes to English voice ("oorps") in both traditions
-    const urbsRes = speakLatinWord("urbs", "ecclesiastical");
-    assert.equal(urbsRes.method, "speech");
-    assert.equal(urbsRes.voiceName, "Test English");
-    assert.equal(urbsRes.spokenText, "oorps");
-
-    // Phrase containing "urbs" also routes to English voice cleanly
     const urbsPhraseRes = speakLatinPhrase("Rōma urbs est.", "classical");
-    assert.equal(urbsPhraseRes.method, "speech");
-    assert.equal(urbsPhraseRes.voiceName, "Test English");
+    assert.equal(urbsPhraseRes.voiceName, "Google US English");
     assert.equal(urbsPhraseRes.spokenText, "romah oorps est.");
 
-    // Full example phrase speaks as one utterance with preserved punctuation
     const phraseRes = speakLatinPhrase("Salvē, amīce!", "classical");
     assert.equal(phraseRes.method, "speech");
-    assert.equal(spoken.length, 7);
-    assert.equal(spoken[6].text, "sahlway, ahmeekeh!");
-    assert.equal(spoken[6].voice.name, "Test English");
+    assert.equal(spoken.length, 8);
+    assert.equal(spoken[7].text, "sahlway, ahmeekeh!");
+    assert.equal(spoken[7].voice.name, "Google US English");
+
+    // Edge Natural voices also outrank legacy Microsoft David
+    const edgeChoice = pickVoice([
+      { name: "Microsoft David - English (United States)", lang: "en-US", localService: true },
+      { name: "Microsoft Aria Online (Natural) - English (United States)", lang: "en-US", localService: false },
+    ]);
+    assert.equal(edgeChoice.name, "Microsoft Aria Online (Natural) - English (United States)");
   } finally {
     if (prevWindow === undefined) delete globalThis.window;
     else globalThis.window = prevWindow;
@@ -350,8 +355,8 @@ test("audio module warms up voices and waits for cold-start loading instead of p
 
 test("built assets and ES module imports are cache-busted and update reload bypasses HTTP cache", () => {
   const indexHtml = fs.readFileSync(path.join(DIST_WEB, "index.html"), "utf8");
-  assert.match(indexHtml, /href="\.\/styles\/main\.css\?v=0\.9\.0"/);
-  assert.match(indexHtml, /src="\.\/js\/app\.js\?v=0\.9\.0"/);
+  assert.match(indexHtml, /href="\.\/styles\/main\.css\?v=0\.9\.1"/);
+  assert.match(indexHtml, /src="\.\/js\/app\.js\?v=0\.9\.1"/);
   assert.doesNotMatch(indexHtml, /href="\.\/styles\/main\.css"/);
   assert.doesNotMatch(indexHtml, /src="\.\/js\/app\.js"/);
 
@@ -370,8 +375,8 @@ test("built assets and ES module imports are cache-busted and update reload bypa
   }
 
   const builtApp = fs.readFileSync(path.join(DIST_WEB, "js", "app.js"), "utf8");
-  assert.match(builtApp, /from "\.\.\/common\/phonetics\.js\?v=0\.9\.0"/);
-  assert.match(builtApp, /from "\.\/notifications\.js\?v=0\.9\.0"/);
+  assert.match(builtApp, /from "\.\.\/common\/phonetics\.js\?v=0\.9\.1"/);
+  assert.match(builtApp, /from "\.\/notifications\.js\?v=0\.9\.1"/);
   assert.match(builtApp, /renderGrammarGuideBox/);
   assert.match(builtApp, /GRAMMAR_GUIDES/);
   assert.match(builtApp, /TENSE_NOTES/);
@@ -386,7 +391,7 @@ test("built assets and ES module imports are cache-busted and update reload bypa
   assert.match(builtCss, /\.tense-note/);
 
   const builtCurriculum = fs.readFileSync(path.join(DIST_WEB, "common", "curriculum.js"), "utf8");
-  assert.match(builtCurriculum, /from "\.\/lexicon\.js\?v=0\.9\.0"/);
+  assert.match(builtCurriculum, /from "\.\/lexicon\.js\?v=0\.9\.1"/);
 
   const builtNotifications = fs.readFileSync(path.join(DIST_WEB, "js", "notifications.js"), "utf8");
   assert.match(builtNotifications, /cache:\s*"reload"/);
@@ -403,22 +408,22 @@ test("built app serves all key assets cleanly over HTTP on an ephemeral port", a
   try {
     for (const urlPath of [
       "/",
-      "/?v=0.9.0&t=12345",
+      "/?v=0.9.1&t=12345",
       "/version.json",
       "/version.json?t=12345",
       "/CHANGELOG.md",
-      "/js/app.js?v=0.9.0",
-      "/js/storage.js?v=0.9.0",
-      "/common/phonetics.js?v=0.9.0",
-      "/common/changelog.js?v=0.9.0",
-      "/styles/main.css?v=0.9.0",
+      "/js/app.js?v=0.9.1",
+      "/js/storage.js?v=0.9.1",
+      "/common/phonetics.js?v=0.9.1",
+      "/common/changelog.js?v=0.9.1",
+      "/styles/main.css?v=0.9.1",
     ]) {
       const res = await fetch(`${baseUrl}${urlPath}`);
       assert.equal(res.status, 200, `Expected 200 for ${urlPath}, got ${res.status}`);
       const body = await res.text();
       assert.ok(body.length > 0, `Empty response for ${urlPath}`);
       if (urlPath.startsWith("/version.json")) {
-        assert.equal(JSON.parse(body).version, "0.9.0");
+        assert.equal(JSON.parse(body).version, "0.9.1");
       }
       if (urlPath.startsWith("/js/app.js")) {
         assert.doesNotMatch(body, /__APP_VERSION__/, "Unreplaced __APP_VERSION__ token in dist/web/js/app.js");

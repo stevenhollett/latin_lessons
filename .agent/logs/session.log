@@ -239,3 +239,15 @@ Actions and verification:
 - Added .grammar-guide and .tense-note styles in platforms/web/styles/main.css matching light and dark themes.
 - Bumped version from 0.8.3 to 0.9.0 across VERSION, package.json, README.md, CHANGELOG.md, tests/web_bundle.test.mjs, and dist/web/version.json.
 - Added grammar guide, tense note, and conjugation keyFeature assertions in tests/srs_and_curriculum.test.mjs and bundle assertions in tests/web_bundle.test.mjs; verified npm test (24/24 passing) and git diff --check.
+
+[2026-12-28] Session — Prefer natural neural voices over robotic desktop SAPI and unify single voice throughout (v0.9.1)
+Prompt:
+- "THe voice used for some pronunciations is now terrible. WHatever voice is used for 'urbs' and 'puella' in the classical pronunciation. It sounds choppy and robotic. Find a way to use a single voice throughout"
+
+Actions and verification:
+- Root cause: voices.find() in platforms/web/js/audio.js picked the first en-US entry in speechSynthesis.getVoices(), which on Windows Chrome/Edge is the choppy legacy desktop SAPI voice "Microsoft David" instead of "Google US English" or "Microsoft Aria Online (Natural)"; previously, per-word routing also mixed two different voices.
+- Added scoreVoiceQuality() and findBestVoiceForLang() in platforms/web/js/audio.js to strongly prefer natural/neural/Google/Online/Enhanced voices and demote legacy robotic Windows desktop SAPI / eSpeak voices.
+- Unified pickVoice() to select ONE single best voice consistently across all words, phrases, and both Classical and Ecclesiastical traditions without switching speakers.
+- Added Ecclesiastical English overrides for short words (sī, sē, mē, tē, dē) and long ī rendering in common/phonetics.js; verified 0/861 acronyms across both Classical and Ecclesiastical corpora via Windows SAPI.
+- Updated Settings auto-voice label in platforms/web/js/app.js; bumped version from 0.9.0 to 0.9.1 across VERSION, package.json, README.md, CHANGELOG.md, tests/web_bundle.test.mjs, and dist/web/version.json.
+- Added voice quality ranking and single-voice consistency tests in tests/web_bundle.test.mjs; verified npm test (24/24 passing) and git diff --check.

@@ -1912,7 +1912,7 @@ function populateVoiceSelect() {
   const voices = listAvailableVoices();
   const autoOpt = el("option", {
     value: "auto",
-    text: "Auto (Best Latin Phonetics — English Classical / Italian Ecclesiastical)",
+    text: "Auto (Best Natural Single Voice)",
   });
   voiceSelect.replaceChildren(
     autoOpt,

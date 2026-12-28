@@ -345,6 +345,11 @@ const EN_TTS_OVERRIDES = {
   },
   ecclesiastical: {
     e: "eh",
+    si: "see",
+    se: "say",
+    me: "may",
+    te: "tay",
+    de: "day",
     sine: "seeneh",
     mare: "mahreh",
     salve: "sahlveh",
@@ -535,7 +540,7 @@ function renderSyllablePhonetics(slice, nextSlice, prevSyllableLast, tradition, 
             case "i":
               ipa += "i";
               guide += "ee";
-              en += isBeforeVowel ? "ee" : "i";
+              en += isLong || isBeforeVowel ? "ee" : "i";
               break;
             case "o":
               ipa += "ɔ";
