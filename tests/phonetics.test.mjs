@@ -94,8 +94,8 @@ test("pronounceLatin emits clean voice-language-matched TTS strings with no h-sp
   const ita = pronounceLatin("ita", "classical");
   assert.deepEqual(ita.syllables, ["i", "ta"]);
   assert.equal(ita.guide, "IH-tah");
-  assert.equal(ita.tts.it, "ìta");
-  assert.equal(ita.tts.es, "íta");
+  assert.equal(ita.tts.it, "ita");
+  assert.equal(ita.tts.es, "ita");
   assert.equal(ita.tts.en, "it tah");
 
   const et = pronounceLatin("et", "classical");
@@ -110,6 +110,15 @@ test("pronounceLatin emits clean voice-language-matched TTS strings with no h-sp
   assert.equal(caesar.tts.it, "càisar");
   assert.equal(caesar.tts.es, "cáisar");
   assert.equal(caesar.tts.en, "kaisar");
+
+  const veniCl = pronounceLatin("vēnī", "classical");
+  assert.equal(veniCl.guide, "WAY-nee");
+  assert.equal(veniCl.tts.es, "hueni");
+  assert.equal(veniCl.tts.it, "ueni");
+  assert.equal(veniCl.tts.en, "waynee");
+
+  const veniEc = pronounceLatin("vēnī", "ecclesiastical");
+  assert.equal(veniEc.tts.it, "veni");
 
   const puellaEs = pronounceLatin("puella", "classical");
   assert.equal(puellaEs.tts.es, "puéla");
@@ -146,10 +155,27 @@ test("pronounceLatin emits clean voice-language-matched TTS strings with no h-sp
         `Illegal vowel+h+consonant in tts.it for ${word} (${mode}): ${p.tts.it}`
       );
       assert.doesNotMatch(
+        p.tts.it,
+        /[éó]/,
+        `Avoid non-final acute accent in tts.it for ${word} (${mode}): ${p.tts.it}`
+      );
+      assert.doesNotMatch(
         p.tts.es,
         /[aeiouàèéìòóùáíú]h[bcdfghjklmnpqrstvwxz]/i,
         `Illegal vowel+h+consonant in tts.es for ${word} (${mode}): ${p.tts.es}`
       );
+      if (!/w/i.test(word)) {
+        assert.doesNotMatch(
+          p.tts.it,
+          /w[aeioyàèìò]/i,
+          `Avoid foreign w before non-u vowel in tts.it for ${word} (${mode}): ${p.tts.it}`
+        );
+        assert.doesNotMatch(
+          p.tts.es,
+          /w[aeioyáéíó]/i,
+          `Avoid foreign w before non-u vowel in tts.es for ${word} (${mode}): ${p.tts.es}`
+        );
+      }
       assert.doesNotMatch(
         p.tts.en,
         /ihta|eht|ahs|-/i,
@@ -163,8 +189,8 @@ test("pronounceLatinPhrase preserves punctuation and spaces while transducing ev
   const salveCl = pronounceLatinPhrase("Salvē, amīce!", "classical");
   assert.equal(salveCl.wordCount, 2);
   assert.equal(salveCl.tts.la, "salve, amice!");
-  assert.equal(salveCl.tts.it, "sàlwe, amìche!");
-  assert.equal(salveCl.tts.es, "sálwe, amíque!");
+  assert.equal(salveCl.tts.it, "sàlue, amiche!");
+  assert.equal(salveCl.tts.es, "salhue, amique!");
   assert.match(salveCl.tts.en, /, /);
   assert.ok(salveCl.tts.en.endsWith("!"));
 
@@ -175,7 +201,8 @@ test("pronounceLatinPhrase preserves punctuation and spaces while transducing ev
   const veni = pronounceLatinPhrase("Vēnī, vīdī, vīcī!", "classical");
   assert.equal(veni.wordCount, 3);
   assert.equal(veni.tts.la, "veni, vidi, vici!");
-  assert.equal(veni.tts.it, "wéni, wìdi, wìchi!");
+  assert.equal(veni.tts.it, "ueni, uidi, uichi!");
+  assert.equal(veni.tts.es, "hueni, huidi, huiqui!");
 
   const puella = pronounceLatinPhrase("Puella et puer rīdent.", "classical");
   assert.equal(puella.wordCount, 4);

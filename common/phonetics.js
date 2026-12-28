@@ -282,7 +282,6 @@ export function syllabifyLatin(rawWord) {
 }
 
 const IT_STRESS_GRAVE = { a: "à", e: "è", i: "ì", o: "ò", u: "ù", y: "ì" };
-const IT_STRESS_ACUTE = { e: "é", o: "ó" };
 const ES_STRESS_ACUTE = { a: "á", e: "é", i: "í", o: "ó", u: "ú", y: "í" };
 
 const EN_TTS_OVERRIDES = {
@@ -331,10 +330,9 @@ function isFrontVowelUnit(unit, afterUnit) {
   return unit.base === "e" || unit.base === "i" || unit.base === "y";
 }
 
-function accentItalianVowel(text, isLong) {
+function accentItalianVowel(text) {
   return text.replace(/[aeiouyAEIOUY]/, (ch) => {
     const lower = ch.toLowerCase();
-    if (isLong && IT_STRESS_ACUTE[lower]) return IT_STRESS_ACUTE[lower];
     return IT_STRESS_GRAVE[lower] ?? ch;
   });
 }
@@ -357,20 +355,26 @@ function renderSyllablePhonetics(slice, nextSlice, prevSyllableLast, tradition, 
     return { ipa, guide, it, es, en };
   }
 
-  const { isStressed = false, addStressMark = false, isFirstSyllable = false, isLastSyllable = false } = ctx;
+  const {
+    isStressed = false,
+    addItStressMark = false,
+    addEsStressMark = false,
+    isFirstSyllable = false,
+    isLastSyllable = false,
+  } = ctx;
   let stressedItDone = false;
   let stressedEsDone = false;
 
-  const maybeStressIt = (str, isLong) => {
-    if (addStressMark && isStressed && !stressedItDone && /[aeiouy]/i.test(str)) {
+  const maybeStressIt = (str) => {
+    if (addItStressMark && isStressed && !stressedItDone && /[aeiouy]/i.test(str)) {
       stressedItDone = true;
-      return accentItalianVowel(str, isLong);
+      return accentItalianVowel(str);
     }
     return str;
   };
 
   const maybeStressEs = (str) => {
-    if (addStressMark && isStressed && !stressedEsDone && /[aeiouy]/i.test(str)) {
+    if (addEsStressMark && isStressed && !stressedEsDone && /[aeiouy]/i.test(str)) {
       stressedEsDone = true;
       return accentSpanishVowel(str);
     }
@@ -580,8 +584,9 @@ function renderSyllablePhonetics(slice, nextSlice, prevSyllableLast, tradition, 
       if (tradition === "classical") {
         ipa += "w";
         guide += "w";
-        it += "w";
-        es += "w";
+        const followedByNonUVowel = Boolean(nextU && nextU.type === "vowel" && nextU.base !== "u");
+        it += followedByNonUVowel ? "u" : "w";
+        es += followedByNonUVowel && prevU?.lower !== "c" ? "hu" : "w";
         en += "w";
       } else {
         ipa += "v";
@@ -767,6 +772,33 @@ export function pronounceLatin(rawWord, tradition = "classical") {
   const esParts = [];
   const enParts = [];
   const addStressMark = syllables.length > 1;
+  const isPenult = syllables.length > 1 && stressedIndex === syllables.length - 2;
+  const lastSlice = syllableUnitSlices[syllables.length - 1] ?? [];
+  const lastUnit = lastSlice[lastSlice.length - 1] ?? null;
+  const endsVowel = lastUnit?.type === "vowel";
+  const endsVowelNS = endsVowel || lastUnit?.lower === "n" || lastUnit?.lower === "s";
+  const stressedSlice = syllableUnitSlices[stressedIndex] ?? [];
+  const nextAfterStressed = syllableUnitSlices[stressedIndex + 1] ?? null;
+  const prevBeforeStressed = stressedIndex > 0 ? syllableUnitSlices[stressedIndex - 1] : null;
+  const stressedEndsVowel = stressedSlice[stressedSlice.length - 1]?.type === "vowel";
+  const nextStartsVowel = nextAfterStressed?.[0]?.type === "vowel";
+  const nextStartsClassicalV = Boolean(
+    mode === "classical" &&
+      nextAfterStressed?.[0]?.lower === "v" &&
+      nextAfterStressed?.[1]?.type === "vowel" &&
+      nextAfterStressed?.[1]?.base !== "u"
+  );
+  const hasHiatusAfterStress = Boolean(stressedEndsVowel && nextStartsVowel);
+  const hasHiatusBeforeStress = Boolean(
+    prevBeforeStressed &&
+      prevBeforeStressed[prevBeforeStressed.length - 1]?.type === "vowel" &&
+      stressedSlice[0]?.type === "vowel"
+  );
+  const addEsStressMark =
+    addStressMark && !(isPenult && endsVowelNS && !hasHiatusAfterStress && !hasHiatusBeforeStress);
+  const addItStressMark =
+    addStressMark &&
+    !(isPenult && endsVowel && !hasHiatusAfterStress && !hasHiatusBeforeStress && !nextStartsClassicalV);
 
   for (let s = 0; s < syllables.length; s += 1) {
     const slice = syllableUnitSlices[s];
@@ -775,7 +807,8 @@ export function pronounceLatin(rawWord, tradition = "classical") {
     const isStressed = s === stressedIndex;
     const rendered = renderSyllablePhonetics(slice, nextSlice, prevLast, mode, {
       isStressed,
-      addStressMark,
+      addItStressMark,
+      addEsStressMark,
       isFirstSyllable: s === 0,
       isLastSyllable: s === syllables.length - 1,
     });

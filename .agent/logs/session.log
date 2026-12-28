@@ -192,3 +192,15 @@ Actions and verification:
 - Wired openConfirmResetDialog(), performClearAllProgress(), returnValue reset on close, and backdrop light-dismiss fallback in platforms/web/js/app.js.
 - Bumped version from 0.7.0 to 0.8.0 across VERSION, package.json, README.md, CHANGELOG.md, tests/web_bundle.test.mjs, and dist/web/version.json.
 - Added no-confirm() compliance check, confirm-dialog markup assertions, and clearLearningProgress() unit assertions in tests/web_bundle.test.mjs; verified npm test (24/24 passing) and git diff --check.
+
+[2026-12-28] Session — Fix Classical Latin V (/w/) pronunciation sounding Chinese on Romance TTS voices (v0.8.1)
+Prompt:
+- "In the first lesson when you pronounce "vēnī — WAY-nee" it sounds like chinese"
+
+Actions and verification:
+- Root cause: common/phonetics.js transduced Classical Latin vēnī into "wéni" for both Italian and Spanish TTS voices (foreign letter 'w' paired with an illegal non-final acute 'é', resembling Pinyin and distorting prosody on Italian/Spanish neural TTS voices), while platforms/web/js/audio.js preferred Italian for Classical Latin even though Italian lacks native /w/.
+- Updated common/phonetics.js so Classical 'v' before a/e/i/o transduces to native Spanish 'hu' (hueni, huale, salhue, huidi, huiqui) and native Italian 'u' (ueni, uale, sàlue, uidi, uichi), removed non-final Italian acute accents (é/ó), and aligned Spanish/Italian stress marking with standard penultimate/hiatus orthography.
+- Updated pickVoice() in platforms/web/js/audio.js so Classical Restored prefers Spanish voices (es-US -> es-MX -> es-ES -> es -> it -> en) while Ecclesiastical keeps Italian first (it-IT -> it -> es -> en), with region-exact matching and underscore normalization.
+- Updated Settings auto-voice label in platforms/web/js/app.js.
+- Bumped version from 0.8.0 to 0.8.1 across VERSION, package.json, README.md, CHANGELOG.md, tests/web_bundle.test.mjs, and dist/web/version.json.
+- Added Classical/Ecclesiastical vēnī regression assertions, corpus-wide invariants forbidding foreign w+non-u vowels and Italian non-final acute accents in tests/phonetics.test.mjs, and tradition-aware voice selection tests in tests/web_bundle.test.mjs; verified npm test (24/24 passing) and git diff --check.

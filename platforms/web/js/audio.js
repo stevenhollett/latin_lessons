@@ -66,14 +66,22 @@ function pickVoice(voices, tradition, preferredVoiceURI = "auto") {
     if (manual) return manual;
   }
 
-  // Prefer Latin -> Italian -> Spanish -> English for both traditions so pure 5 vowels are preserved.
-  const preferredLangs = ["la", "it-IT", "it", "es-ES", "es-MX", "es", "en-US", "en-GB", "en"];
+  // Classical Latin needs native /w/ (Spanish hu+vowel) and /j/ (y) plus pure 5 vowels;
+  // Ecclesiastical Latin matches Italian (v=/v/, soft c/g, gn, sc) directly.
+  const preferredLangs =
+    tradition === "ecclesiastical"
+      ? ["la", "it-IT", "it", "es-US", "es-MX", "es-ES", "es", "en-US", "en-GB", "en"]
+      : ["la", "es-US", "es-MX", "es-ES", "es", "it-IT", "it", "en-US", "en-GB", "en"];
 
   for (const lang of preferredLangs) {
-    const exact = voices.find((v) => v.lang?.toLowerCase() === lang.toLowerCase());
-    if (exact) return exact;
-    const prefix = voices.find((v) => v.lang?.toLowerCase().startsWith(lang.split("-")[0].toLowerCase()));
-    if (prefix) return prefix;
+    const target = lang.toLowerCase();
+    const match = target.includes("-")
+      ? voices.find((v) => v.lang?.toLowerCase().replace("_", "-") === target)
+      : voices.find((v) => {
+          const normalized = v.lang?.toLowerCase().replace("_", "-") ?? "";
+          return normalized === target || normalized.startsWith(`${target}-`);
+        });
+    if (match) return match;
   }
   return voices[0];
 }
@@ -172,10 +180,11 @@ function speakPhoneticPayload(phonetic, hasContent, tradition, rate, preferredVo
         }
       });
 
+      const fallbackSpoken = tradition === "ecclesiastical" ? phonetic.tts.it : phonetic.tts.es;
       return {
         method: "speech",
         voiceName: "Loading voice…",
-        spokenText: phonetic.tts.it,
+        spokenText: fallbackSpoken,
         phonetic,
         ready,
       };
@@ -185,7 +194,8 @@ function speakPhoneticPayload(phonetic, hasContent, tradition, rate, preferredVo
   }
 
   const played = playSyllableCadence(phonetic, rate);
-  return { method: played ? "cadence" : "visual", spokenText: phonetic.tts.it, phonetic };
+  const fallbackSpoken = tradition === "ecclesiastical" ? phonetic.tts.it : phonetic.tts.es;
+  return { method: played ? "cadence" : "visual", spokenText: fallbackSpoken, phonetic };
 }
 
 export function speakLatinWord(rawWord, tradition = "classical", rate = 0.92, preferredVoiceURI = "auto") {

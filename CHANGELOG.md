@@ -2,6 +2,12 @@
 
 All notable changes to **Lingua Latīna** (`latin_lessons`) are documented in this file.
 
+## [0.8.1] - 2026-12-28 — Natural Classical Latin V (/w/) Pronunciation Fix
+
+- Fixed Classical Latin `v` (`/w/`) speech synthesis (such as `vēnī`, `valē`, `salvē`, `vīdī`, `vīcī`), which previously sent foreign `"wéni"` with an unnatural non-final acute accent to Romance TTS voices.
+- Transduced Classical `v` before `a, e, i, o` to native Spanish `hu` (`hueni`, `huale`, `salhue`, `huidi`, `huiqui`) and native Italian `u` (`ueni`, `uale`, `sàlue`, `uidi`, `uichi`), removed non-final Italian acute accents (`é`/`ó`), and aligned Romance stress marks with standard Spanish and Italian orthography.
+- Updated automatic voice selection so Classical Restored prefers Spanish voices (with native `/w/` via `hu`+vowel and `/j/` via `y`) while Ecclesiastical keeps Italian voices first.
+
 ## [0.8.0] - 2026-12-27 — Clear All Progress in Settings
 
 - Added a "Learning Progress" section inside Settings with a "Clear All Progress…" action and accessible confirmation modal.
