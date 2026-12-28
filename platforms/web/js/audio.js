@@ -66,13 +66,13 @@ function pickVoice(voices, tradition, preferredVoiceURI = "auto", phonetic = nul
     if (manual) return manual;
   }
 
-  // Words with 3-consonant codas (e.g. urbs -> [ʊrps]) are spelled out letter-by-letter
-  // by Spanish/Italian TTS engines as acronyms; route them to an English voice ("oorps").
-  const preferredLangs = phonetic?.preferEnglishTts
-    ? ["la", "en-US", "en-GB", "en", "es-US", "es-MX", "es-ES", "es", "it-IT", "it"]
-    : tradition === "ecclesiastical"
-      ? ["la", "it-IT", "it", "es-US", "es-MX", "es-ES", "es", "en-US", "en-GB", "en"]
-      : ["la", "es-US", "es-MX", "es-ES", "es", "it-IT", "it", "en-US", "en-GB", "en"];
+  // Classical Restored Latin uses English TTS by default (native /w/, /h/, /j/, and heavy codas
+  // like "oorps", with zero Romance acronym-spelling or diacritic-naming failures).
+  // Ecclesiastical Latin matches Italian (v=/v/, soft c/g, gn, sc) except for heavy Romance codas.
+  const preferredLangs =
+    phonetic?.preferEnglishTts || tradition !== "ecclesiastical"
+      ? ["la", "en-US", "en-GB", "en", "es-US", "es-MX", "es-ES", "es", "it-IT", "it"]
+      : ["la", "it-IT", "it", "es-US", "es-MX", "es-ES", "es", "en-US", "en-GB", "en"];
 
   for (const lang of preferredLangs) {
     const target = lang.toLowerCase();
@@ -181,11 +181,10 @@ function speakPhoneticPayload(phonetic, hasContent, tradition, rate, preferredVo
         }
       });
 
-      const fallbackSpoken = phonetic?.preferEnglishTts
-        ? phonetic.tts.en
-        : tradition === "ecclesiastical"
-          ? phonetic.tts.it
-          : phonetic.tts.es;
+      const fallbackSpoken =
+        phonetic?.preferEnglishTts || tradition !== "ecclesiastical"
+          ? phonetic.tts.en
+          : phonetic.tts.it;
       return {
         method: "speech",
         voiceName: "Loading voice…",
@@ -199,11 +198,10 @@ function speakPhoneticPayload(phonetic, hasContent, tradition, rate, preferredVo
   }
 
   const played = playSyllableCadence(phonetic, rate);
-  const fallbackSpoken = phonetic?.preferEnglishTts
-    ? phonetic.tts.en
-    : tradition === "ecclesiastical"
-      ? phonetic.tts.it
-      : phonetic.tts.es;
+  const fallbackSpoken =
+    phonetic?.preferEnglishTts || tradition !== "ecclesiastical"
+      ? phonetic.tts.en
+      : phonetic.tts.it;
   return { method: played ? "cadence" : "visual", spokenText: fallbackSpoken, phonetic };
 }
 

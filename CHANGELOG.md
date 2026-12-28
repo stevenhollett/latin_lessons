@@ -2,6 +2,12 @@
 
 All notable changes to **Lingua Latīna** (`latin_lessons`) are documented in this file.
 
+## [0.8.3] - 2026-12-28 — Reliable Classical Pronunciation & Accent-Free Romance TTS
+
+- Switched Classical Restored auto-voice selection to prefer English TTS voices (native `/w/`, `/h/`, `/j/`, and heavy codas like `oorps`, matching the on-screen Sound Guide without Romance acronym spelling or diacritic-naming errors) while keeping Italian first for Ecclesiastical Latin.
+- Removed all synthetic diacritic marks (`á é í ó ú à è ì ò ù`) from `tts.it` and `tts.es` so neither Italian nor Spanish voices ever fall back to reading out accent names (such as `"u con acento"` on `puer` / `púer`).
+- Audited all 861 unique corpus words against Windows SAPI phonemes and added clean English TTS overrides eliminating acronym spellings and vowel traps (`ad`, `ab`, `id`, `is`, `nōs`, `vōs`, `vōx`, `ibi`, `ubi`, `mihi`, `tibi`, `pater`, `liber`, `iter`, `vir`, `tuus`, `suus`, `ea`, `eum`, `eam`, `duo`, `videō`, `habeō`, `saepe`, `laetus`, etc.).
+
 ## [0.8.2] - 2026-12-28 — Fix "urbs" Acronym-Spelling Pronunciation
 
 - Applied authentic Latin regressive assimilation (`bs` → `/ps/`, `bt` → `/pt/`) so `urbs` renders as `[ʊrps]` / `oorps` (instead of `[ʊrbs]` / `oorbs`).

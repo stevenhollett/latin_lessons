@@ -281,9 +281,6 @@ export function syllabifyLatin(rawWord) {
   };
 }
 
-const IT_STRESS_GRAVE = { a: "à", e: "è", i: "ì", o: "ò", u: "ù", y: "ì" };
-const ES_STRESS_ACUTE = { a: "á", e: "é", i: "í", o: "ó", u: "ú", y: "í" };
-
 const EN_TTS_OVERRIDES = {
   shared: {
     et: "ette",
@@ -293,24 +290,58 @@ const EN_TTS_OVERRIDES = {
     sunt: "soont",
     tu: "too",
     ego: "eggo",
-    is: "iss",
+    is: "is",
+    id: "ihd",
     es: "ess",
     est: "est",
-    ad: "ahd",
-    ab: "ahb",
+    ad: "odd",
+    ab: "obb",
     a: "ah",
     ex: "eks",
     cum: "koom",
+    nos: "nohs",
+    ibi: "ibbee",
+    ubi: "oobee",
+    mihi: "meehee",
+    tibi: "tibbee",
+    ea: "eh ah",
+    eum: "eh oom",
+    eam: "eh am",
+    eo: "eh oh",
+    leo: "leh oh",
+    duo: "doo oh",
+    tuus: "too oos",
+    suus: "soo oos",
+    euge: "eh oo geh",
+    liber: "libber",
+    iter: "itter",
+    pater: "pahter",
+    niger: "knee gair",
+    sol: "sohl",
+    mons: "mohns",
+    pons: "pohns",
+    fons: "fohns",
+    male: "mahleh",
+    habeo: "hahbeh oh",
+    timeo: "timmeh oh",
+    maneo: "mahneh oh",
   },
   classical: {
     e: "ay",
-    sine: "sinnay",
+    sine: "sinneh",
     mare: "mahray",
     salve: "sahlway",
     vale: "wahlay",
     veni: "waynee",
     vidi: "weedee",
     vici: "weekee",
+    vir: "weer",
+    vos: "wohs",
+    vox: "woaks",
+    video: "widdeh oh",
+    doceo: "dokkeh oh",
+    laetus: "lightoos",
+    saepe: "sighpeh",
   },
   ecclesiastical: {
     e: "eh",
@@ -321,6 +352,11 @@ const EN_TTS_OVERRIDES = {
     veni: "vehnee",
     vidi: "veedee",
     vici: "veechee",
+    vir: "veer",
+    vos: "vohs",
+    vox: "voks",
+    video: "viddeh oh",
+    doceo: "dochay oh",
   },
 };
 
@@ -328,20 +364,6 @@ function isFrontVowelUnit(unit, afterUnit) {
   if (!unit || unit.type !== "vowel") return false;
   if (unit.isDiphthong) return unit.lower === "ae" || unit.lower === "oe";
   return unit.base === "e" || unit.base === "i" || unit.base === "y";
-}
-
-function accentItalianVowel(text) {
-  return text.replace(/[aeiouyAEIOUY]/, (ch) => {
-    const lower = ch.toLowerCase();
-    return IT_STRESS_GRAVE[lower] ?? ch;
-  });
-}
-
-function accentSpanishVowel(text) {
-  return text.replace(/[aeiouyAEIOUY]/, (ch) => {
-    const lower = ch.toLowerCase();
-    return ES_STRESS_ACUTE[lower] ?? ch;
-  });
 }
 
 function renderSyllablePhonetics(slice, nextSlice, prevSyllableLast, tradition, ctx = {}) {
@@ -355,31 +377,11 @@ function renderSyllablePhonetics(slice, nextSlice, prevSyllableLast, tradition, 
     return { ipa, guide, it, es, en };
   }
 
-  const {
-    isStressed = false,
-    addItStressMark = false,
-    addEsStressMark = false,
-    isFirstSyllable = false,
-    isLastSyllable = false,
-  } = ctx;
-  let stressedItDone = false;
-  let stressedEsDone = false;
-
-  const maybeStressIt = (str) => {
-    if (addItStressMark && isStressed && !stressedItDone && /[aeiouy]/i.test(str)) {
-      stressedItDone = true;
-      return accentItalianVowel(str);
-    }
-    return str;
-  };
-
-  const maybeStressEs = (str) => {
-    if (addEsStressMark && isStressed && !stressedEsDone && /[aeiouy]/i.test(str)) {
-      stressedEsDone = true;
-      return accentSpanishVowel(str);
-    }
-    return str;
-  };
+  const { isFirstSyllable = false, isLastSyllable = false } = ctx;
+  // Emit plain unaccented Romance orthography (no synthetic á/é/í/ó/ú/à/è/ì/ò/ù marks)
+  // so Romance TTS engines never fall back to spelling out "u con acento" / "accentata" on Latin words.
+  const maybeStressIt = (str) => str;
+  const maybeStressEs = (str) => str;
 
   const lastUnitInSlice = slice[slice.length - 1];
   const isOpenSyllable = Boolean(lastUnitInSlice && lastUnitInSlice.type === "vowel");
@@ -779,33 +781,6 @@ export function pronounceLatin(rawWord, tradition = "classical") {
   const esParts = [];
   const enParts = [];
   const addStressMark = syllables.length > 1;
-  const isPenult = syllables.length > 1 && stressedIndex === syllables.length - 2;
-  const lastSlice = syllableUnitSlices[syllables.length - 1] ?? [];
-  const lastUnit = lastSlice[lastSlice.length - 1] ?? null;
-  const endsVowel = lastUnit?.type === "vowel";
-  const endsVowelNS = endsVowel || lastUnit?.lower === "n" || lastUnit?.lower === "s";
-  const stressedSlice = syllableUnitSlices[stressedIndex] ?? [];
-  const nextAfterStressed = syllableUnitSlices[stressedIndex + 1] ?? null;
-  const prevBeforeStressed = stressedIndex > 0 ? syllableUnitSlices[stressedIndex - 1] : null;
-  const stressedEndsVowel = stressedSlice[stressedSlice.length - 1]?.type === "vowel";
-  const nextStartsVowel = nextAfterStressed?.[0]?.type === "vowel";
-  const nextStartsClassicalV = Boolean(
-    mode === "classical" &&
-      nextAfterStressed?.[0]?.lower === "v" &&
-      nextAfterStressed?.[1]?.type === "vowel" &&
-      nextAfterStressed?.[1]?.base !== "u"
-  );
-  const hasHiatusAfterStress = Boolean(stressedEndsVowel && nextStartsVowel);
-  const hasHiatusBeforeStress = Boolean(
-    prevBeforeStressed &&
-      prevBeforeStressed[prevBeforeStressed.length - 1]?.type === "vowel" &&
-      stressedSlice[0]?.type === "vowel"
-  );
-  const addEsStressMark =
-    addStressMark && !(isPenult && endsVowelNS && !hasHiatusAfterStress && !hasHiatusBeforeStress);
-  const addItStressMark =
-    addStressMark &&
-    !(isPenult && endsVowel && !hasHiatusAfterStress && !hasHiatusBeforeStress && !nextStartsClassicalV);
 
   for (let s = 0; s < syllables.length; s += 1) {
     const slice = syllableUnitSlices[s];
@@ -813,9 +788,6 @@ export function pronounceLatin(rawWord, tradition = "classical") {
     const prevLast = s > 0 ? syllableUnitSlices[s - 1][syllableUnitSlices[s - 1].length - 1] : null;
     const isStressed = s === stressedIndex;
     const rendered = renderSyllablePhonetics(slice, nextSlice, prevLast, mode, {
-      isStressed,
-      addItStressMark,
-      addEsStressMark,
       isFirstSyllable: s === 0,
       isLastSyllable: s === syllables.length - 1,
     });
@@ -838,18 +810,13 @@ export function pronounceLatin(rawWord, tradition = "classical") {
 
   const plainKey = stripMacrons(word).toLowerCase();
   const enOverride = EN_TTS_OVERRIDES[mode][plainKey] ?? EN_TTS_OVERRIDES.shared[plainKey];
-  let itText = itParts.join("");
-  let esText = esParts.join("").replace(/ll/g, "l");
+  const itText = itParts.join("");
+  const esText = esParts.join("").replace(/ll/g, "l");
   // Romance TTS engines spell out Latin words with illegal 3-consonant codas (e.g. urbs -> "U-R-B-S")
-  // or monosyllabic -bs/-ps codas as acronyms; flag them so auto voice routing uses English ("oorps")
-  // and add an explicit stress diacritic on Romance fallbacks to discourage acronym spelling.
+  // or monosyllabic -bs/-ps codas as acronyms; flag them so auto voice routing uses English ("oorps").
   const hasHeavyRomanceCoda =
     /[bcdfghjklmnpqrstvwxz]{3,}$/i.test(esText) ||
     (syllables.length === 1 && /[bp]s$/i.test(esText));
-  if (hasHeavyRomanceCoda && syllables.length === 1) {
-    itText = accentItalianVowel(itText);
-    esText = accentSpanishVowel(esText);
-  }
   const tts = {
     la: plainKey,
     it: itText,

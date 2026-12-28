@@ -107,8 +107,8 @@ test("pronounceLatin emits clean voice-language-matched TTS strings with no h-sp
 
   const caesar = pronounceLatin("Caesar", "classical");
   assert.equal(caesar.guide, "KAI-sar");
-  assert.equal(caesar.tts.it, "càisar");
-  assert.equal(caesar.tts.es, "cáisar");
+  assert.equal(caesar.tts.it, "caisar");
+  assert.equal(caesar.tts.es, "caisar");
   assert.equal(caesar.tts.en, "kaisar");
 
   const veniCl = pronounceLatin("vēnī", "classical");
@@ -120,12 +120,18 @@ test("pronounceLatin emits clean voice-language-matched TTS strings with no h-sp
   const veniEc = pronounceLatin("vēnī", "ecclesiastical");
   assert.equal(veniEc.tts.it, "veni");
 
+  const puer = pronounceLatin("puer", "classical");
+  assert.equal(puer.guide, "POO-er");
+  assert.equal(puer.tts.en, "poower");
+  assert.equal(puer.tts.es, "puer");
+  assert.equal(puer.tts.it, "puer");
+
   const urbs = pronounceLatin("urbs", "classical");
   assert.equal(urbs.ipa, "[ʊrps]");
   assert.equal(urbs.guide, "oorps");
   assert.equal(urbs.tts.en, "oorps");
-  assert.equal(urbs.tts.es, "úrps");
-  assert.equal(urbs.tts.it, "ùrps");
+  assert.equal(urbs.tts.es, "urps");
+  assert.equal(urbs.tts.it, "urps");
   assert.equal(urbs.preferEnglishTts, true);
 
   const urbsPhrase = pronounceLatinPhrase("Rōma urbs est.", "classical");
@@ -133,8 +139,8 @@ test("pronounceLatin emits clean voice-language-matched TTS strings with no h-sp
   assert.equal(urbsPhrase.tts.en, "romah oorps est.");
 
   const puellaEs = pronounceLatin("puella", "classical");
-  assert.equal(puellaEs.tts.es, "puéla");
-  assert.equal(puellaEs.tts.it, "puèlla");
+  assert.equal(puellaEs.tts.es, "puela");
+  assert.equal(puellaEs.tts.it, "puella");
 
   const allWords = new Set();
   for (const e of LEXICON) {
@@ -168,8 +174,18 @@ test("pronounceLatin emits clean voice-language-matched TTS strings with no h-sp
       );
       assert.doesNotMatch(
         p.tts.it,
-        /[éó]/,
-        `Avoid non-final acute accent in tts.it for ${word} (${mode}): ${p.tts.it}`
+        /[áéíóúàèìòù]/,
+        `Avoid synthetic diacritics in tts.it that trigger accent-naming fallback for ${word} (${mode}): ${p.tts.it}`
+      );
+      assert.doesNotMatch(
+        p.tts.es,
+        /[áéíóúàèìòù]/,
+        `Avoid synthetic diacritics in tts.es that trigger accent-naming fallback for ${word} (${mode}): ${p.tts.es}`
+      );
+      assert.doesNotMatch(
+        p.tts.en,
+        /[áéíóúàèìòù]/,
+        `Avoid diacritics in tts.en for ${word} (${mode}): ${p.tts.en}`
       );
       assert.doesNotMatch(
         p.tts.es,
@@ -201,8 +217,9 @@ test("pronounceLatinPhrase preserves punctuation and spaces while transducing ev
   const salveCl = pronounceLatinPhrase("Salvē, amīce!", "classical");
   assert.equal(salveCl.wordCount, 2);
   assert.equal(salveCl.tts.la, "salve, amice!");
-  assert.equal(salveCl.tts.it, "sàlue, amiche!");
+  assert.equal(salveCl.tts.it, "salue, amiche!");
   assert.equal(salveCl.tts.es, "salhue, amique!");
+  assert.equal(salveCl.tts.en, "sahlway, ahmeekeh!");
   assert.match(salveCl.tts.en, /, /);
   assert.ok(salveCl.tts.en.endsWith("!"));
 
@@ -215,9 +232,11 @@ test("pronounceLatinPhrase preserves punctuation and spaces while transducing ev
   assert.equal(veni.tts.la, "veni, vidi, vici!");
   assert.equal(veni.tts.it, "ueni, uidi, uichi!");
   assert.equal(veni.tts.es, "hueni, huidi, huiqui!");
+  assert.equal(veni.tts.en, "waynee, weedee, weekee!");
 
   const puella = pronounceLatinPhrase("Puella et puer rīdent.", "classical");
   assert.equal(puella.wordCount, 4);
-  assert.equal(puella.tts.it, "puèlla et pùer rìdent.");
-  assert.equal(puella.tts.es, "puéla et púer rídent.");
+  assert.equal(puella.tts.it, "puella et puer rident.");
+  assert.equal(puella.tts.es, "puela et puer rident.");
+  assert.equal(puella.tts.en, "poowellah ette poower reedent.");
 });

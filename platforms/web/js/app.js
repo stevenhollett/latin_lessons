@@ -1867,7 +1867,7 @@ function populateVoiceSelect() {
   const voices = listAvailableVoices();
   const autoOpt = el("option", {
     value: "auto",
-    text: "Auto (Best Latin Phonetics — Spanish / Italian / English)",
+    text: "Auto (Best Latin Phonetics — English Classical / Italian Ecclesiastical)",
   });
   voiceSelect.replaceChildren(
     autoOpt,

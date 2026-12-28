@@ -216,3 +216,15 @@ Actions and verification:
 - Updated pickVoice() in platforms/web/js/audio.js so Auto mode routes preferEnglishTts words/phrases (such as "urbs" and "Rōma urbs est.") to an English voice ("oorps", verified via SAPI as exact /ʊrps/).
 - Bumped version from 0.8.1 to 0.8.2 across VERSION, package.json, README.md, CHANGELOG.md, tests/web_bundle.test.mjs, and dist/web/version.json.
 - Added urbs and phrase regression tests in tests/phonetics.test.mjs and tests/web_bundle.test.mjs; verified npm test (24/24 passing) and git diff --check.
+
+[2026-12-28] Session — Switch Classical auto-voice to English TTS and eliminate synthetic Romance diacritics (v0.8.3)
+Prompt:
+- "It breaks on other things, for example: puer ... When it pronounces it I think it is actually saying 'accent something'"
+
+Actions and verification:
+- Root cause: common/phonetics.js injected synthetic accent diacritics (á/é/í/ó/ú/à/è/ì/ò/ù) into 127 Spanish and 181 Italian TTS outputs (e.g. "púer" / "pùer"); when Romance TTS engines hit unknown Latin words with synthetic accents, they fall back to spelling out the character name ("u con acento" / "accentata").
+- Removed all synthetic diacritic marks from tts.it and tts.es in common/phonetics.js and added corpus-wide test invariants forbidding diacritics across tts.it, tts.es, and tts.en.
+- Updated pickVoice() in platforms/web/js/audio.js so Classical Restored Latin uses English TTS by default (native /w/, /h/, /j/, and heavy codas like "oorps", matching on-screen Sound Guides without Romance acronym-spelling or diacritic-naming errors) while keeping Italian first for Ecclesiastical Latin (except heavy Romance codas).
+- Audited all 861 unique corpus words against Windows SAPI phonemes and added clean EN_TTS_OVERRIDES eliminating all 5 English acronym collisions (ad -> odd, is -> is, id -> ihd, ibi -> ibbee, nōs -> nohs) and vowel traps (ab, vōs, vōx, ubi, mihi, tibi, ea/eum/eam/eō, tuus/suus, duo, liber, iter, pater, vir, niger, videō, habeō, timeō, maneō, doceō, laetus, saepe, male, sōl, mōns, pōns, fōns, euge); re-verified 0/861 acronyms in SAPI.
+- Bumped version from 0.8.2 to 0.8.3 across VERSION, package.json, README.md, CHANGELOG.md, tests/web_bundle.test.mjs, and dist/web/version.json; updated Settings auto-voice label in platforms/web/js/app.js.
+- Verified npm test (24/24 passing) and git diff --check.
