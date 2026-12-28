@@ -120,6 +120,18 @@ test("pronounceLatin emits clean voice-language-matched TTS strings with no h-sp
   const veniEc = pronounceLatin("vēnī", "ecclesiastical");
   assert.equal(veniEc.tts.it, "veni");
 
+  const urbs = pronounceLatin("urbs", "classical");
+  assert.equal(urbs.ipa, "[ʊrps]");
+  assert.equal(urbs.guide, "oorps");
+  assert.equal(urbs.tts.en, "oorps");
+  assert.equal(urbs.tts.es, "úrps");
+  assert.equal(urbs.tts.it, "ùrps");
+  assert.equal(urbs.preferEnglishTts, true);
+
+  const urbsPhrase = pronounceLatinPhrase("Rōma urbs est.", "classical");
+  assert.equal(urbsPhrase.preferEnglishTts, true);
+  assert.equal(urbsPhrase.tts.en, "romah oorps est.");
+
   const puellaEs = pronounceLatin("puella", "classical");
   assert.equal(puellaEs.tts.es, "puéla");
   assert.equal(puellaEs.tts.it, "puèlla");

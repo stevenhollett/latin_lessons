@@ -725,6 +725,13 @@ function renderSyllablePhonetics(slice, nextSlice, prevSyllableLast, tradition, 
       it += "z";
       es += tradition === "classical" ? "s" : "ds";
       en += tradition === "classical" ? "z" : "dz";
+    } else if (c === "b" && (nextU?.lower === "s" || nextU?.lower === "t")) {
+      // Latin regressive voicing assimilation: bs -> /ps/, bt -> /pt/ (e.g. urbs = [ʊrps])
+      ipa += "p";
+      guide += "p";
+      it += "p";
+      es += "p";
+      en += "p";
     } else if (c === "r") {
       ipa += "r";
       guide += "r";
@@ -831,10 +838,22 @@ export function pronounceLatin(rawWord, tradition = "classical") {
 
   const plainKey = stripMacrons(word).toLowerCase();
   const enOverride = EN_TTS_OVERRIDES[mode][plainKey] ?? EN_TTS_OVERRIDES.shared[plainKey];
+  let itText = itParts.join("");
+  let esText = esParts.join("").replace(/ll/g, "l");
+  // Romance TTS engines spell out Latin words with illegal 3-consonant codas (e.g. urbs -> "U-R-B-S")
+  // or monosyllabic -bs/-ps codas as acronyms; flag them so auto voice routing uses English ("oorps")
+  // and add an explicit stress diacritic on Romance fallbacks to discourage acronym spelling.
+  const hasHeavyRomanceCoda =
+    /[bcdfghjklmnpqrstvwxz]{3,}$/i.test(esText) ||
+    (syllables.length === 1 && /[bp]s$/i.test(esText));
+  if (hasHeavyRomanceCoda && syllables.length === 1) {
+    itText = accentItalianVowel(itText);
+    esText = accentSpanishVowel(esText);
+  }
   const tts = {
-    la: stripMacrons(word).toLowerCase(),
-    it: itParts.join(""),
-    es: esParts.join("").replace(/ll/g, "l"),
+    la: plainKey,
+    it: itText,
+    es: esText,
     en: enOverride ?? enParts.join(""),
   };
 
@@ -848,6 +867,7 @@ export function pronounceLatin(rawWord, tradition = "classical") {
     ipa: `[${ipaParts.join(".")}]`,
     guide: guideParts.join("-"),
     tts,
+    preferEnglishTts: hasHeavyRomanceCoda,
     ttsRespelling: tts.it,
     ttsLang: "it-IT",
   };
@@ -909,6 +929,7 @@ export function pronounceLatinPhrase(rawPhrase, tradition = "classical") {
     wordCount: wordPhonetics.length,
     syllables: wordPhonetics.flatMap((p) => p.syllables),
     stressedIndex: wordPhonetics[0]?.stressedIndex ?? 0,
+    preferEnglishTts: wordPhonetics.some((p) => p.preferEnglishTts),
     tts,
   };
 }

@@ -2,6 +2,11 @@
 
 All notable changes to **Lingua Latīna** (`latin_lessons`) are documented in this file.
 
+## [0.8.2] - 2026-12-28 — Fix "urbs" Acronym-Spelling Pronunciation
+
+- Applied authentic Latin regressive assimilation (`bs` → `/ps/`, `bt` → `/pt/`) so `urbs` renders as `[ʊrps]` / `oorps` (instead of `[ʊrbs]` / `oorbs`).
+- Detected heavy 3-consonant and monosyllabic `-bs`/`-ps` codas (such as `urbs`, `plēbs`, `stirps`) that Spanish and Italian TTS engines spell out letter-by-letter as acronyms (`"U-R-B-S"`), automatically routing them to an English voice (`"oorps"`) in Auto mode and adding explicit stress marks on Romance fallbacks.
+
 ## [0.8.1] - 2026-12-28 — Natural Classical Latin V (/w/) Pronunciation Fix
 
 - Fixed Classical Latin `v` (`/w/`) speech synthesis (such as `vēnī`, `valē`, `salvē`, `vīdī`, `vīcī`), which previously sent foreign `"wéni"` with an unnatural non-final acute accent to Romance TTS voices.

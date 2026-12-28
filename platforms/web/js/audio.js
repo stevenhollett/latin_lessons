@@ -58,7 +58,7 @@ function waitForVoices(timeoutMs = 1200) {
   });
 }
 
-function pickVoice(voices, tradition, preferredVoiceURI = "auto") {
+function pickVoice(voices, tradition, preferredVoiceURI = "auto", phonetic = null) {
   if (!voices || voices.length === 0) return null;
 
   if (preferredVoiceURI && preferredVoiceURI !== "auto") {
@@ -66,10 +66,11 @@ function pickVoice(voices, tradition, preferredVoiceURI = "auto") {
     if (manual) return manual;
   }
 
-  // Classical Latin needs native /w/ (Spanish hu+vowel) and /j/ (y) plus pure 5 vowels;
-  // Ecclesiastical Latin matches Italian (v=/v/, soft c/g, gn, sc) directly.
-  const preferredLangs =
-    tradition === "ecclesiastical"
+  // Words with 3-consonant codas (e.g. urbs -> [ʊrps]) are spelled out letter-by-letter
+  // by Spanish/Italian TTS engines as acronyms; route them to an English voice ("oorps").
+  const preferredLangs = phonetic?.preferEnglishTts
+    ? ["la", "en-US", "en-GB", "en", "es-US", "es-MX", "es-ES", "es", "it-IT", "it"]
+    : tradition === "ecclesiastical"
       ? ["la", "it-IT", "it", "es-US", "es-MX", "es-ES", "es", "en-US", "en-GB", "en"]
       : ["la", "es-US", "es-MX", "es-ES", "es", "it-IT", "it", "en-US", "en-GB", "en"];
 
@@ -161,7 +162,7 @@ function speakPhoneticPayload(phonetic, hasContent, tradition, rate, preferredVo
   if ("speechSynthesis" in window && typeof SpeechSynthesisUtterance === "function") {
     try {
       const voices = listAvailableVoices();
-      const chosen = pickVoice(voices, tradition, preferredVoiceURI);
+      const chosen = pickVoice(voices, tradition, preferredVoiceURI, phonetic);
       if (chosen) {
         return speakWithUtterance(phonetic, chosen, rate);
       }
@@ -173,14 +174,18 @@ function speakPhoneticPayload(phonetic, hasContent, tradition, rate, preferredVo
           return { method: "cancelled", spokenText: "", phonetic };
         }
         try {
-          const loadedChoice = pickVoice(loadedVoices, tradition, preferredVoiceURI);
+          const loadedChoice = pickVoice(loadedVoices, tradition, preferredVoiceURI, phonetic);
           return speakWithUtterance(phonetic, loadedChoice, rate);
         } catch {
           return { method: "visual", spokenText: "", phonetic };
         }
       });
 
-      const fallbackSpoken = tradition === "ecclesiastical" ? phonetic.tts.it : phonetic.tts.es;
+      const fallbackSpoken = phonetic?.preferEnglishTts
+        ? phonetic.tts.en
+        : tradition === "ecclesiastical"
+          ? phonetic.tts.it
+          : phonetic.tts.es;
       return {
         method: "speech",
         voiceName: "Loading voice…",
@@ -194,7 +199,11 @@ function speakPhoneticPayload(phonetic, hasContent, tradition, rate, preferredVo
   }
 
   const played = playSyllableCadence(phonetic, rate);
-  const fallbackSpoken = tradition === "ecclesiastical" ? phonetic.tts.it : phonetic.tts.es;
+  const fallbackSpoken = phonetic?.preferEnglishTts
+    ? phonetic.tts.en
+    : tradition === "ecclesiastical"
+      ? phonetic.tts.it
+      : phonetic.tts.es;
   return { method: played ? "cadence" : "visual", spokenText: fallbackSpoken, phonetic };
 }
 

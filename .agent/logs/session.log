@@ -204,3 +204,15 @@ Actions and verification:
 - Updated Settings auto-voice label in platforms/web/js/app.js.
 - Bumped version from 0.8.0 to 0.8.1 across VERSION, package.json, README.md, CHANGELOG.md, tests/web_bundle.test.mjs, and dist/web/version.json.
 - Added Classical/Ecclesiastical vēnī regression assertions, corpus-wide invariants forbidding foreign w+non-u vowels and Italian non-final acute accents in tests/phonetics.test.mjs, and tradition-aware voice selection tests in tests/web_bundle.test.mjs; verified npm test (24/24 passing) and git diff --check.
+
+[2026-12-28] Session — Fix "urbs" letter-by-letter acronym pronunciation on Romance TTS voices (v0.8.2)
+Prompt:
+- "The pronunciation of "urbs" is still off" (clarified as "ooh-er-bay-es" in auto voice mode)
+
+Actions and verification:
+- Root cause: Spanish/Italian TTS engines classify the illegal 3-consonant coda in "urbs" as an acronym and spell it out letter-by-letter ("U-R-B-S" -> "ooh-er-bay-es"); additionally, authentic Latin assimilates bs -> /ps/ and bt -> /pt/ (urbs = [ʊrps]).
+- Added Latin regressive assimilation (bs -> /ps/, bt -> /pt/) in common/phonetics.js so urbs renders as [ʊrps] / "oorps" across IPA, guide, and TTS.
+- Flagged words/phrases containing 3-consonant codas or monosyllabic -bs/-ps codas (preferEnglishTts: true) in common/phonetics.js and added explicit stress marks on Romance fallbacks ("úrps" / "ùrps").
+- Updated pickVoice() in platforms/web/js/audio.js so Auto mode routes preferEnglishTts words/phrases (such as "urbs" and "Rōma urbs est.") to an English voice ("oorps", verified via SAPI as exact /ʊrps/).
+- Bumped version from 0.8.1 to 0.8.2 across VERSION, package.json, README.md, CHANGELOG.md, tests/web_bundle.test.mjs, and dist/web/version.json.
+- Added urbs and phrase regression tests in tests/phonetics.test.mjs and tests/web_bundle.test.mjs; verified npm test (24/24 passing) and git diff --check.
