@@ -2,6 +2,11 @@
 
 All notable changes to **Lingua Latīna** (`latin_lessons`) are documented in this file.
 
+## [0.7.0] - 2026-12-27 — Persistent In-Lesson Progress Across Updates
+
+- Saved in-progress lesson sessions (current question, score so far, selected word-bank tiles, answered feedback state, and overview/quiz phase) as well as active tab and story reader state to `localStorage` so version updates ("Refresh to update") and page reloads resume right where you left off.
+- Added "Resume Lesson" and "Continue Exercises" / "Restart Lesson" controls when returning to an in-progress lesson from All Lessons or Lesson Intro.
+
 ## [0.6.0] - 2026-12-27 — Spoken Example Phrases & English Translations
 
 - Clicking the example at the bottom of the pronunciation pop-up now reads the entire Latin phrase aloud instead of switching to a single word.

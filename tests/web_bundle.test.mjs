@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { createAppServer } from "../scripts/serve.mjs";
 import { parseChangelog } from "../common/changelog.js";
 import { speakLatinPhrase, speakLatinWord, warmUpSpeechVoices } from "../platforms/web/js/audio.js";
+import { createDefaultState, loadState, saveState } from "../platforms/web/js/storage.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
@@ -27,7 +28,7 @@ test("version metadata stays synchronized across VERSION, package.json, and dist
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8"));
   const distVer = JSON.parse(fs.readFileSync(path.join(DIST_WEB, "version.json"), "utf8"));
 
-  assert.equal(rootVer, "0.6.0");
+  assert.equal(rootVer, "0.7.0");
   assert.equal(pkg.version, rootVer);
   assert.equal(distVer.version, rootVer);
   assert.equal(fs.existsSync(path.join(DIST_WEB, ".nojekyll")), true, "Missing dist/web/.nojekyll for GitHub Pages");
@@ -73,7 +74,7 @@ test("project obeys $NO_BROWSER_ALERTS, $BUG_REPORTING, Modern Web Guidance, and
   assert.match(indexHtml, /rel="noopener noreferrer"/);
   assert.match(indexHtml, /<meta name="color-scheme" content="light dark">/);
   assert.match(indexHtml, /<dialog[^>]+closedby="any"/);
-  assert.match(indexHtml, /v0\.6\.0/);
+  assert.match(indexHtml, /v0\.7\.0/);
   assert.match(indexHtml, /id="inspector-example-btn"/);
   assert.match(indexHtml, /id="inspector-example-en"/);
   assert.match(indexHtml, /<button[^>]+id="app-version"[^>]+aria-haspopup="dialog"/);
@@ -97,15 +98,100 @@ test("CHANGELOG.md stays synced, parsed, and injected without duplicating source
   assert.equal(distChangelog, rootChangelog);
 
   const entries = parseChangelog(rootChangelog);
-  assert.ok(entries.length >= 12, `Expected at least 12 changelog entries, got ${entries.length}`);
-  assert.equal(entries[0].version, "0.6.0");
+  assert.ok(entries.length >= 13, `Expected at least 13 changelog entries, got ${entries.length}`);
+  assert.equal(entries[0].version, "0.7.0");
   for (const entry of entries) {
     assert.ok(entry.items.length > 0, `Changelog entry v${entry.version} has no items`);
   }
 
   const builtChangelogModule = fs.readFileSync(path.join(DIST_WEB, "common", "changelog.js"), "utf8");
   assert.doesNotMatch(builtChangelogModule, /const RAW_CHANGELOG = "__CHANGELOG_MD__"/);
-  assert.match(builtChangelogModule, /0\.6\.0/);
+  assert.match(builtChangelogModule, /0\.7\.0/);
+});
+
+test("storage upgrades legacy v0.6 payloads and round-trips mid-lesson progress across reloads", () => {
+  const prevWindow = globalThis.window;
+  const store = new Map();
+  globalThis.window = {
+    localStorage: {
+      getItem: (k) => (store.has(k) ? store.get(k) : null),
+      setItem: (k, v) => store.set(k, String(v)),
+      removeItem: (k) => store.delete(k),
+    },
+  };
+
+  try {
+    // 1. Legacy v0.6 payload without lessonProgress or uiSession
+    store.set(
+      "latin_lessons_state_v1",
+      JSON.stringify({
+        completedLessons: [1],
+        lessonScores: { 1: 90 },
+        completedStories: ["story-1-salve-roma"],
+        srsDeck: { cards: { salve: { id: "salve", latin: "salvē" } } },
+        streakDays: 3,
+        lastActiveDate: "2026-12-27",
+        preferences: { tradition: "ecclesiastical", showMacrons: false, voiceURI: "auto" },
+      })
+    );
+
+    const upgraded = loadState();
+    assert.deepEqual(upgraded.completedLessons, [1]);
+    assert.deepEqual(upgraded.lessonScores, { 1: 90 });
+    assert.deepEqual(upgraded.completedStories, ["story-1-salve-roma"]);
+    assert.equal(upgraded.srsDeck.cards.salve.latin, "salvē");
+    assert.equal(upgraded.preferences.tradition, "ecclesiastical");
+    assert.equal(upgraded.preferences.showMacrons, false);
+    assert.deepEqual(upgraded.lessonProgress, {});
+    assert.equal(upgraded.uiSession.activeView, "learn");
+    assert.equal(upgraded.uiSession.activeLessonNumber, null);
+
+    // 2. Save mid-lesson progress and active UI session, then reload
+    const fresh = createDefaultState();
+    fresh.completedLessons = [1];
+    fresh.lessonProgress[2] = {
+      lessonNumber: 2,
+      phase: "quiz",
+      exercises: [
+        {
+          type: "word-bank",
+          prompt: "Build 'I am a student'",
+          tokens: ["sum", "ego", "discipulus"],
+          answer: ["ego", "discipulus", "sum"],
+          explanation: "Subject + complement + sum.",
+        },
+      ],
+      quizIndex: 0,
+      correctCount: 0,
+      answered: true,
+      chosenOption: null,
+      lastOutcome: { isCorrect: true, explanation: "Optime!" },
+      selectedTokens: [{ tok: "ego", poolIdx: 1 }],
+      updatedAt: 1700000000000,
+    };
+    fresh.uiSession = {
+      activeView: "learn",
+      activeLessonNumber: 2,
+      lessonPhase: "quiz",
+      activeStoryId: "story-1-salve-roma",
+      storyShowAllEnglish: true,
+      storyRevealedLines: [0, 2],
+      storyQuizChoice: "In the house (in vīllā)",
+    };
+
+    assert.equal(saveState(fresh), true);
+    const reloaded = loadState();
+    assert.equal(reloaded.lessonProgress[2].quizIndex, 0);
+    assert.equal(reloaded.lessonProgress[2].answered, true);
+    assert.equal(reloaded.lessonProgress[2].lastOutcome.isCorrect, true);
+    assert.deepEqual(reloaded.lessonProgress[2].selectedTokens, [{ tok: "ego", poolIdx: 1 }]);
+    assert.equal(reloaded.uiSession.activeLessonNumber, 2);
+    assert.equal(reloaded.uiSession.lessonPhase, "quiz");
+    assert.deepEqual(reloaded.uiSession.storyRevealedLines, [0, 2]);
+  } finally {
+    if (prevWindow === undefined) delete globalThis.window;
+    else globalThis.window = prevWindow;
+  }
 });
 
 test("audio module warms up voices and waits for cold-start loading instead of playing oscillator beeps", async () => {
@@ -201,8 +287,8 @@ test("audio module warms up voices and waits for cold-start loading instead of p
 
 test("built assets and ES module imports are cache-busted and update reload bypasses HTTP cache", () => {
   const indexHtml = fs.readFileSync(path.join(DIST_WEB, "index.html"), "utf8");
-  assert.match(indexHtml, /href="\.\/styles\/main\.css\?v=0\.6\.0"/);
-  assert.match(indexHtml, /src="\.\/js\/app\.js\?v=0\.6\.0"/);
+  assert.match(indexHtml, /href="\.\/styles\/main\.css\?v=0\.7\.0"/);
+  assert.match(indexHtml, /src="\.\/js\/app\.js\?v=0\.7\.0"/);
   assert.doesNotMatch(indexHtml, /href="\.\/styles\/main\.css"/);
   assert.doesNotMatch(indexHtml, /src="\.\/js\/app\.js"/);
 
@@ -221,16 +307,18 @@ test("built assets and ES module imports are cache-busted and update reload bypa
   }
 
   const builtApp = fs.readFileSync(path.join(DIST_WEB, "js", "app.js"), "utf8");
-  assert.match(builtApp, /from "\.\.\/common\/phonetics\.js\?v=0\.6\.0"/);
-  assert.match(builtApp, /from "\.\/notifications\.js\?v=0\.6\.0"/);
+  assert.match(builtApp, /from "\.\.\/common\/phonetics\.js\?v=0\.7\.0"/);
+  assert.match(builtApp, /from "\.\/notifications\.js\?v=0\.7\.0"/);
   assert.match(builtApp, /hasInspectorTextSelection/);
   assert.match(builtApp, /clearInspectorDismissTimer/);
+  assert.match(builtApp, /restoreSessionOnBoot/);
+  assert.match(builtApp, /persistSessionState/);
 
   const builtCss = fs.readFileSync(path.join(DIST_WEB, "styles", "main.css"), "utf8");
   assert.match(builtCss, /cursor:\s*text/);
 
   const builtCurriculum = fs.readFileSync(path.join(DIST_WEB, "common", "curriculum.js"), "utf8");
-  assert.match(builtCurriculum, /from "\.\/lexicon\.js\?v=0\.6\.0"/);
+  assert.match(builtCurriculum, /from "\.\/lexicon\.js\?v=0\.7\.0"/);
 
   const builtNotifications = fs.readFileSync(path.join(DIST_WEB, "js", "notifications.js"), "utf8");
   assert.match(builtNotifications, /cache:\s*"reload"/);
@@ -247,21 +335,22 @@ test("built app serves all key assets cleanly over HTTP on an ephemeral port", a
   try {
     for (const urlPath of [
       "/",
-      "/?v=0.6.0&t=12345",
+      "/?v=0.7.0&t=12345",
       "/version.json",
       "/version.json?t=12345",
       "/CHANGELOG.md",
-      "/js/app.js?v=0.6.0",
-      "/common/phonetics.js?v=0.6.0",
-      "/common/changelog.js?v=0.6.0",
-      "/styles/main.css?v=0.6.0",
+      "/js/app.js?v=0.7.0",
+      "/js/storage.js?v=0.7.0",
+      "/common/phonetics.js?v=0.7.0",
+      "/common/changelog.js?v=0.7.0",
+      "/styles/main.css?v=0.7.0",
     ]) {
       const res = await fetch(`${baseUrl}${urlPath}`);
       assert.equal(res.status, 200, `Expected 200 for ${urlPath}, got ${res.status}`);
       const body = await res.text();
       assert.ok(body.length > 0, `Empty response for ${urlPath}`);
       if (urlPath.startsWith("/version.json")) {
-        assert.equal(JSON.parse(body).version, "0.6.0");
+        assert.equal(JSON.parse(body).version, "0.7.0");
       }
       if (urlPath.startsWith("/js/app.js")) {
         assert.doesNotMatch(body, /__APP_VERSION__/, "Unreplaced __APP_VERSION__ token in dist/web/js/app.js");

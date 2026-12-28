@@ -168,3 +168,15 @@ Actions and verification:
 - Replaced per-word clickable links inside #inspector-example-wrap with #inspector-example-btn (reading the entire phrase without closing the pop-up or changing the inspected word) and #inspector-example-en (selectable English translation below the phrase) in platforms/web/index.html, platforms/web/js/app.js, and platforms/web/styles/main.css.
 - Bumped version from 0.5.1 to 0.6.0 across VERSION, package.json, README.md, CHANGELOG.md, tests/web_bundle.test.mjs, and dist/web/version.json.
 - Added full-lexicon translation coverage test (tests/lexicon.test.mjs), phrase transduction test (tests/phonetics.test.mjs), speakLatinPhrase utterance test and HTML assertions (tests/web_bundle.test.mjs); verified npm test (23/23 passing) and git diff --check.
+
+[2026-12-27] Session — Preserve in-lesson and active UI session progress across updates (v0.7.0)
+Prompt:
+- "When new versions are released, I'm losing my progress within the lessons. If possible, this should be preserved."
+
+Actions and verification:
+- Root cause: storage.js only saved completedLessons and lessonScores after finishing a lesson; activeView, activeLessonSession, lessonPhase, lessonQuizIndex, lessonCorrectCount, lessonAnswered, lessonSelectedTokens, and active story reader state were kept only in volatile memory.
+- Extended latin_lessons_state_v1 backward-compatibly in platforms/web/js/storage.js with lessonProgress and uiSession defaults plus defensive normalization in loadState().
+- Updated platforms/web/js/app.js with persistSessionState(), openOrResumeLesson(), restoreSessionOnBoot(), isValidSavedExercise(), and hasActiveQuizProgress() so active view, story reader state, and mid-lesson quiz state (question index, score, selected word-bank tiles, answered choice/feedback) persist across reloads, version updates, and pagehide.
+- Updated lesson UI to show "In Progress · X/Y" badge and "Resume Lesson" on cards, plus "Continue Exercises" / "Restart Lesson" on Lesson Intro; rendered already-answered questions cleanly without double-grading SRS or double-counting scores.
+- Bumped version from 0.6.0 to 0.7.0 across VERSION, package.json, README.md, CHANGELOG.md, tests/web_bundle.test.mjs, and dist/web/version.json.
+- Added storage upgrade & mid-lesson round-trip unit test in tests/web_bundle.test.mjs; verified npm test (24/24 passing) and git diff --check.

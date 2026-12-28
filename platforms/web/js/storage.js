@@ -12,6 +12,7 @@ export function createDefaultState() {
   return {
     completedLessons: [],
     lessonScores: {},
+    lessonProgress: {},
     completedStories: [],
     srsDeck: createInitialSrsDeck(),
     streakDays: 0,
@@ -20,6 +21,15 @@ export function createDefaultState() {
       tradition: "classical",
       showMacrons: true,
       voiceURI: "auto",
+    },
+    uiSession: {
+      activeView: "learn",
+      activeLessonNumber: null,
+      lessonPhase: "list",
+      activeStoryId: null,
+      storyShowAllEnglish: false,
+      storyRevealedLines: [],
+      storyQuizChoice: null,
     },
   };
 }
@@ -30,13 +40,23 @@ export function loadState() {
     if (!raw) return createDefaultState();
     const parsed = JSON.parse(raw);
     const defaults = createDefaultState();
+    const rawUi = parsed.uiSession && typeof parsed.uiSession === "object" ? parsed.uiSession : {};
     return {
       ...defaults,
       ...parsed,
+      completedLessons: Array.isArray(parsed.completedLessons) ? parsed.completedLessons : [],
+      lessonScores: parsed.lessonScores && typeof parsed.lessonScores === "object" ? parsed.lessonScores : {},
+      lessonProgress: parsed.lessonProgress && typeof parsed.lessonProgress === "object" ? parsed.lessonProgress : {},
+      completedStories: Array.isArray(parsed.completedStories) ? parsed.completedStories : [],
       srsDeck: parsed.srsDeck?.cards ? parsed.srsDeck : createInitialSrsDeck(),
       preferences: {
         ...defaults.preferences,
         ...(parsed.preferences ?? {}),
+      },
+      uiSession: {
+        ...defaults.uiSession,
+        ...rawUi,
+        storyRevealedLines: Array.isArray(rawUi.storyRevealedLines) ? rawUi.storyRevealedLines : [],
       },
     };
   } catch {

@@ -56,6 +56,8 @@ let lessonPhase = "list"; // "list" | "overview" | "quiz" | "complete"
 let lessonQuizIndex = 0;
 let lessonCorrectCount = 0;
 let lessonAnswered = false;
+let lessonChosenOption = null;
+let lessonLastOutcome = null;
 let lessonSelectedTokens = [];
 let activeStoryId = null;
 let storyShowAllEnglish = false;
@@ -387,6 +389,128 @@ function renderGrammarTable(tableSpec, labelText) {
 }
 
 // --- View 1: Learn (8 Progressive Lessons) ---
+const VALID_VIEWS = ["learn", "review", "stories", "translate", "grammar"];
+
+function isValidSavedExercise(ex) {
+  if (!ex || typeof ex !== "object" || typeof ex.prompt !== "string") return false;
+  if (ex.type === "word-bank") {
+    return Array.isArray(ex.tokens) && Array.isArray(ex.answer);
+  }
+  if (ex.type === "multiple-choice" || ex.type === "fill-ending") {
+    return Array.isArray(ex.options) && typeof ex.answer === "string";
+  }
+  return false;
+}
+
+function hasActiveQuizProgress(saved) {
+  return Boolean(
+    saved &&
+      (saved.phase === "quiz" ||
+        saved.quizIndex > 0 ||
+        saved.answered ||
+        (Array.isArray(saved.selectedTokens) && saved.selectedTokens.length > 0))
+  );
+}
+
+function persistSessionState() {
+  state.uiSession = {
+    activeView,
+    activeLessonNumber: activeLessonSession?.lesson?.number ?? null,
+    lessonPhase: activeLessonSession ? lessonPhase : "list",
+    activeStoryId,
+    storyShowAllEnglish,
+    storyRevealedLines: [...storyRevealedLines],
+    storyQuizChoice,
+  };
+
+  if (activeLessonSession && (lessonPhase === "overview" || lessonPhase === "quiz")) {
+    const num = activeLessonSession.lesson.number;
+    state.lessonProgress[num] = {
+      lessonNumber: num,
+      phase: lessonPhase,
+      exercises: activeLessonSession.exercises,
+      quizIndex: lessonQuizIndex,
+      correctCount: lessonCorrectCount,
+      answered: lessonAnswered,
+      chosenOption: lessonChosenOption,
+      lastOutcome: lessonLastOutcome,
+      selectedTokens: lessonSelectedTokens.map((t) => ({ tok: t.tok, poolIdx: t.poolIdx })),
+      updatedAt: Date.now(),
+    };
+  }
+
+  saveState(state);
+}
+
+function openOrResumeLesson(number, forceRestart = false) {
+  const lesson = LESSONS.find((l) => l.number === number);
+  if (!lesson) return false;
+
+  const saved = !forceRestart ? state.lessonProgress?.[number] : null;
+  if (
+    saved &&
+    Array.isArray(saved.exercises) &&
+    saved.exercises.length > 0 &&
+    saved.exercises.every(isValidSavedExercise)
+  ) {
+    activeLessonSession = {
+      lesson,
+      reviewCount: saved.exercises.filter((x) => x.isReview).length,
+      exercises: saved.exercises,
+    };
+    lessonPhase = saved.phase === "quiz" ? "quiz" : "overview";
+    lessonQuizIndex = Math.max(0, Math.min(Number(saved.quizIndex) || 0, saved.exercises.length - 1));
+    lessonCorrectCount = Math.max(0, Math.min(Number(saved.correctCount) || 0, saved.exercises.length));
+    lessonAnswered = Boolean(saved.answered);
+    lessonChosenOption = saved.chosenOption ?? null;
+    lessonLastOutcome =
+      saved.lastOutcome && typeof saved.lastOutcome === "object" ? saved.lastOutcome : null;
+    lessonSelectedTokens = Array.isArray(saved.selectedTokens)
+      ? saved.selectedTokens.filter((t) => t && typeof t.tok === "string" && Number.isInteger(t.poolIdx))
+      : [];
+    return true;
+  }
+
+  activeLessonSession = buildLessonSession(number, state.srsDeck);
+  if (!activeLessonSession) return false;
+  lessonPhase = "overview";
+  lessonQuizIndex = 0;
+  lessonCorrectCount = 0;
+  lessonAnswered = false;
+  lessonChosenOption = null;
+  lessonLastOutcome = null;
+  lessonSelectedTokens = [];
+  return true;
+}
+
+function restoreSessionOnBoot() {
+  const ui = state.uiSession || {};
+  if (VALID_VIEWS.includes(ui.activeView)) {
+    activeView = ui.activeView;
+  }
+  if (activeView === "review") {
+    reviewQueue = getDueCards(state.srsDeck);
+    reviewRevealed = false;
+  }
+
+  if (ui.activeStoryId && STORIES.some((s) => s.id === ui.activeStoryId)) {
+    activeStoryId = ui.activeStoryId;
+    storyShowAllEnglish = Boolean(ui.storyShowAllEnglish);
+    storyRevealedLines = new Set(Array.isArray(ui.storyRevealedLines) ? ui.storyRevealedLines : []);
+    storyQuizChoice = ui.storyQuizChoice ?? null;
+  }
+
+  if (
+    ui.activeLessonNumber &&
+    (ui.lessonPhase === "overview" || ui.lessonPhase === "quiz") &&
+    LESSONS.some((l) => l.number === ui.activeLessonNumber)
+  ) {
+    if (openOrResumeLesson(ui.activeLessonNumber, false)) {
+      lessonPhase = ui.lessonPhase;
+    }
+  }
+}
+
 function renderLearnView(root) {
   if (lessonPhase === "overview" && activeLessonSession) {
     renderLessonOverview(root);
@@ -444,22 +568,32 @@ function renderLearnView(root) {
       LESSONS.map((lesson) => {
         const done = state.completedLessons.includes(lesson.number);
         const score = state.lessonScores[lesson.number];
+        const saved = state.lessonProgress?.[lesson.number];
+        const inProgress = hasActiveQuizProgress(saved);
         const cardBtn = el("button", {
           type: "button",
-          className: done ? "btn btn-secondary btn-sm" : "btn btn-primary btn-sm",
-          text: done ? "Review Lesson" : "Start Lesson",
+          className: done && !inProgress ? "btn btn-secondary btn-sm" : "btn btn-primary btn-sm",
+          text: inProgress ? "Resume Lesson" : done ? "Review Lesson" : "Start Lesson",
         });
         cardBtn.addEventListener("click", () => startLesson(lesson.number));
+
+        const totalSaved = saved?.exercises?.length || 1;
+        const currentSavedNum = Math.min((Number(saved?.quizIndex) || 0) + 1, totalSaved);
 
         return el("article", { className: "card" }, [
           el("div", { className: "card-header" }, [
             el("span", { className: "lesson-num", text: `Lesson ${lesson.number}` }),
-            done
+            inProgress
               ? el("span", {
-                  className: "status-pill done",
-                  text: score !== undefined ? `Done · ${score}%` : "Done",
+                  className: "status-pill review",
+                  text: `In Progress · ${currentSavedNum}/${totalSaved}`,
                 })
-              : null,
+              : done
+                ? el("span", {
+                    className: "status-pill done",
+                    text: score !== undefined ? `Done · ${score}%` : "Done",
+                  })
+                : null,
           ]),
           el("h2", { text: lesson.title }),
           el("p", { className: "card-sub", text: lesson.subtitle }),
@@ -480,21 +614,27 @@ function renderLearnView(root) {
   clearAndAppend(root, wrapper);
 }
 
-function startLesson(number) {
-  activeLessonSession = buildLessonSession(number, state.srsDeck);
-  if (!activeLessonSession) return;
-  lessonPhase = "overview";
-  lessonQuizIndex = 0;
-  lessonCorrectCount = 0;
-  lessonAnswered = false;
-  lessonSelectedTokens = [];
+function startLesson(number, forceRestart = false) {
+  if (!openOrResumeLesson(number, forceRestart)) return;
   renderActiveView();
 }
 
 function renderLessonOverview(root) {
-  const { lesson } = activeLessonSession;
+  const { lesson, exercises } = activeLessonSession;
+  const hasQuizState = lessonQuizIndex > 0 || lessonAnswered || lessonSelectedTokens.length > 0;
+
   const backBtn = el("button", { type: "button", className: "btn btn-secondary btn-sm", text: "← All Lessons" });
   backBtn.addEventListener("click", () => {
+    if (
+      !hasActiveQuizProgress({
+        phase: "overview",
+        quizIndex: lessonQuizIndex,
+        answered: lessonAnswered,
+        selectedTokens: lessonSelectedTokens,
+      })
+    ) {
+      delete state.lessonProgress[lesson.number];
+    }
     lessonPhase = "list";
     activeLessonSession = null;
     renderActiveView();
@@ -503,16 +643,23 @@ function renderLessonOverview(root) {
   const beginBtn = el("button", {
     type: "button",
     className: "btn btn-primary",
-    text: "Begin Exercises",
+    text: hasQuizState ? `Continue Exercises (${lessonQuizIndex + 1} / ${exercises.length})` : "Begin Exercises",
   });
   beginBtn.addEventListener("click", () => {
     lessonPhase = "quiz";
-    lessonQuizIndex = 0;
-    lessonCorrectCount = 0;
-    lessonAnswered = false;
-    lessonSelectedTokens = [];
     renderActiveView();
   });
+
+  const restartBtn = hasQuizState
+    ? el("button", { type: "button", className: "btn btn-secondary", text: "Restart Lesson" })
+    : null;
+  if (restartBtn) {
+    restartBtn.addEventListener("click", () => {
+      openOrResumeLesson(lesson.number, true);
+      lessonPhase = "quiz";
+      renderActiveView();
+    });
+  }
 
   const vocabNodes = lesson.vocabIds
     .map((id) => getEntryById(id))
@@ -548,7 +695,7 @@ function renderLessonOverview(root) {
     ),
     el("h2", { text: "Lesson Vocabulary", style: { "font-size": "1.2rem" } }),
     el("div", { className: "vocab-chips" }, vocabNodes),
-    el("div", { className: "inline-actions" }, [beginBtn]),
+    el("div", { className: "inline-actions" }, [beginBtn, restartBtn]),
   ]);
 
   clearAndAppend(root, panel);
@@ -594,6 +741,8 @@ function renderLessonQuiz(root) {
     if (lessonQuizIndex + 1 < exercises.length) {
       lessonQuizIndex += 1;
       lessonAnswered = false;
+      lessonChosenOption = null;
+      lessonLastOutcome = null;
       lessonSelectedTokens = [];
       renderActiveView();
     } else {
@@ -601,30 +750,46 @@ function renderLessonQuiz(root) {
     }
   });
 
-  function showFeedback(isCorrect, explanation) {
-    lessonAnswered = true;
-    if (isCorrect) lessonCorrectCount += 1;
-    // Update SRS card live when a review item is answered
-    if (current.isReview && current.reviewCardId && state.srsDeck.cards[current.reviewCardId]) {
-      const updated = reviewCard(state.srsDeck.cards[current.reviewCardId], isCorrect ? "good" : "again");
-      state.srsDeck.cards[current.reviewCardId] = updated;
-      saveState(state);
-    }
+  function renderFeedbackBanner(isCorrect, explanation) {
     const box = el("div", { className: `feedback-box ${isCorrect ? "ok" : "bad"}`, role: "status" }, [
       el("strong", { text: isCorrect ? "Optime! Correct. " : "Not quite. " }),
       explanation,
     ]);
     feedbackContainer.replaceChildren(box);
     nextBtn.hidden = false;
+  }
+
+  function showFeedback(isCorrect, explanation) {
+    lessonAnswered = true;
+    lessonLastOutcome = { isCorrect, explanation };
+    if (isCorrect) lessonCorrectCount += 1;
+    // Update SRS card live when a review item is answered
+    if (current.isReview && current.reviewCardId && state.srsDeck.cards[current.reviewCardId]) {
+      const updated = reviewCard(state.srsDeck.cards[current.reviewCardId], isCorrect ? "good" : "again");
+      state.srsDeck.cards[current.reviewCardId] = updated;
+    }
+    persistSessionState();
+    renderFeedbackBanner(isCorrect, explanation);
     nextBtn.focus();
   }
 
   if (current.type === "multiple-choice" || current.type === "fill-ending") {
     const grid = el("div", { className: "option-grid" });
     const btns = current.options.map((opt) => {
-      const b = el("button", { type: "button", className: "option-btn", text: formatLatin(opt, state.preferences.showMacrons) });
+      const b = el("button", {
+        type: "button",
+        className: "option-btn",
+        text: formatLatin(opt, state.preferences.showMacrons),
+        disabled: lessonAnswered,
+      });
+      b.dataset.raw = opt;
+      if (lessonAnswered) {
+        if (opt === current.answer) b.classList.add("correct");
+        else if (lessonChosenOption === opt) b.classList.add("incorrect");
+      }
       b.addEventListener("click", () => {
         if (lessonAnswered) return;
+        lessonChosenOption = opt;
         const ok = opt === current.answer;
         b.classList.add(ok ? "correct" : "incorrect");
         btns.forEach((x) => {
@@ -633,7 +798,6 @@ function renderLessonQuiz(root) {
         });
         showFeedback(ok, current.explanation);
       });
-      b.dataset.raw = opt;
       return b;
     });
     grid.append(...btns);
@@ -641,8 +805,8 @@ function renderLessonQuiz(root) {
   } else if (current.type === "word-bank") {
     const zone = el("div", { className: "word-bank-zone", "aria-label": "Selected words" });
     const pool = el("div", { className: "word-bank-pool", "aria-label": "Available words" });
-    const checkBtn = el("button", { type: "button", className: "btn btn-primary", text: "Check Answer" });
-    const resetBtn = el("button", { type: "button", className: "btn btn-secondary", text: "Clear" });
+    const checkBtn = el("button", { type: "button", className: "btn btn-primary", text: "Check Answer", disabled: lessonAnswered });
+    const resetBtn = el("button", { type: "button", className: "btn btn-secondary", text: "Clear", disabled: lessonAnswered });
 
     function drawTiles() {
       zone.replaceChildren(
@@ -652,10 +816,12 @@ function renderLessonQuiz(root) {
             className: "tile-btn",
             lang: "la",
             text: formatLatin(entry.tok, state.preferences.showMacrons),
+            disabled: lessonAnswered,
           });
           tb.addEventListener("click", () => {
             if (lessonAnswered) return;
             lessonSelectedTokens.splice(idx, 1);
+            persistSessionState();
             drawTiles();
           });
           return tb;
@@ -675,6 +841,7 @@ function renderLessonQuiz(root) {
           tb.addEventListener("click", () => {
             if (lessonAnswered) return;
             lessonSelectedTokens.push({ tok, poolIdx });
+            persistSessionState();
             drawTiles();
           });
           return tb;
@@ -686,6 +853,7 @@ function renderLessonQuiz(root) {
     resetBtn.addEventListener("click", () => {
       if (lessonAnswered) return;
       lessonSelectedTokens = [];
+      persistSessionState();
       drawTiles();
     });
     checkBtn.addEventListener("click", () => {
@@ -705,6 +873,10 @@ function renderLessonQuiz(root) {
     panel.append(zone, pool, el("div", { className: "inline-actions" }, [checkBtn, resetBtn]));
   }
 
+  if (lessonAnswered && lessonLastOutcome) {
+    renderFeedbackBanner(Boolean(lessonLastOutcome.isCorrect), lessonLastOutcome.explanation || current.explanation);
+  }
+
   panel.append(feedbackContainer, el("div", { style: { "margin-top": "0.75rem" } }, [nextBtn]));
   clearAndAppend(root, panel);
 }
@@ -716,9 +888,9 @@ function completeCurrentLesson() {
     state.completedLessons.push(lesson.number);
   }
   state.lessonScores[lesson.number] = Math.max(state.lessonScores[lesson.number] ?? 0, scorePct);
+  delete state.lessonProgress[lesson.number];
   seedLessonCards(state.srsDeck, lesson, getEntryById);
   recordActivityStreak(state);
-  saveState(state);
   syncChrome();
   lessonPhase = "complete";
   renderActiveView();
@@ -1582,6 +1754,7 @@ function renderActiveView() {
       renderLearnView(root);
       break;
   }
+  persistSessionState();
 }
 
 // --- Settings & Changelog Dialogs (Modern Web Guidance: native <dialog> + closedby fallback) ---
@@ -1929,6 +2102,7 @@ function setupEventListeners() {
       applyColorScheme(ev.newValue || "system");
     }
   });
+  window.addEventListener("pagehide", persistSessionState);
 }
 
 // --- Boot ---
@@ -1942,6 +2116,7 @@ try {
 } catch {
   // Ignore URL cleanup errors in constrained environments
 }
+restoreSessionOnBoot();
 setupEventListeners();
 syncChrome();
 renderActiveView();
