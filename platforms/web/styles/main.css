@@ -1103,6 +1103,25 @@ table.paradigm-table tbody th {
   box-shadow: var(--shadow-float);
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.word-inspector button:not(.latin-word) {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.inspector-word,
+.inspector-syllables,
+.inspector-phonetics dd,
+.citation,
+.enclitic-note,
+.inspector-meanings,
+.morph-list {
+  cursor: text;
+  user-select: text;
+  -webkit-user-select: text;
 }
 
 @supports not selector(:popover-open) {

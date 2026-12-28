@@ -2,6 +2,12 @@
 
 All notable changes to **Lingua Latīna** (`latin_lessons`) are documented in this file.
 
+## [0.5.1] - 2026-12-27 — First-Click Pronunciation Audio & Pop-Up Text Selection Fix
+
+- Eagerly warm up `speechSynthesis.getVoices()` on startup and wait for asynchronous `voiceschanged` voice loading on cold-start clicks instead of playing the Web Audio oscillator cadence beep.
+- Refresh the Settings voice selector automatically if OS voices finish loading while Settings is open.
+- Restored natural text selection and copy/paste inside the click-to-dismiss pronunciation pop-up across drag-select, desktop double/triple-click, and mobile long-press, with I-beam `cursor: text` over definitions and phonetic text.
+
 ## [0.5.0] - 2026-12-27 — Clickable Version Changelog & Rules Sync
 
 - Made the footer version indicator clickable to open an accessible in-app Changelog modal displaying all release notes.

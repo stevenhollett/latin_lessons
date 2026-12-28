@@ -142,3 +142,17 @@ Actions and verification:
 - Updated scripts/build.mjs to validate that CHANGELOG.md has an entry for VERSION, inject root CHANGELOG.md into dist/web/common/changelog.js, and publish dist/web/CHANGELOG.md; added .md MIME type to scripts/serve.mjs.
 - Converted footer #app-version into a button opening accessible modal #changelog-dialog (closedby="any" + shared attachDialogBackdropFallback() helper for browsers without closedby) styled in platforms/web/styles/main.css and populated safely via el(...) DOM building in platforms/web/js/app.js.
 - Expanded tests/web_bundle.test.mjs with changelog parsing/injection/dialog assertions and /CHANGELOG.md HTTP smoke test; verified npm test (20/20 passing) and git diff --check.
+
+[2026-12-27] Session — Fix first-click pronunciation beep and restore text selection in pop-up (v0.5.1)
+Prompt:
+- "The very first time I click for a pronunciation, I hear a beeping instead of the pronunciation. After that, it works fine."
+- "Have the impression to stay with me when you made the box dismissible by clicking on it you took away the ability to select text on that box is there a way to add that back in case somebody wants to copy paste the definition?"
+
+Actions and verification:
+- Root cause of first-click beep: Chromium does not start enumerating speechSynthesis voices until getVoices() is called at least once, so the first click saw [] and fell through to the Web Audio oscillator cadence cue.
+- Updated platforms/web/js/audio.js with warmUpSpeechVoices() (invoked immediately on module load and on voiceschanged), waitForVoices(1200), activeSpeakRequestId cancellation for rapid clicks, and async cold-start speech instead of falling through to oscillator beeps.
+- Extracted populateVoiceSelect() in platforms/web/js/app.js, refreshed #setting-voice on voiceschanged while Settings is open, and made #test-audio-btn await res.ready on cold start.
+- Replaced naive inspector click-to-dismiss with a gesture- and selection-aware handler (hasInspectorTextSelection(), clearInspectorDismissTimer(), drag-move > 6px, long-press >= 260ms, active selection guard, and 210ms mouse/pen single-click window so double/triple-click selection works natively while single touch taps close immediately).
+- Added explicit user-select: text and cursor: text on definition/phonetic text elements inside .word-inspector in platforms/web/styles/main.css (keeping user-select: none on non-Latin buttons and cursor: pointer on card background).
+- Bumped version from 0.5.0 to 0.5.1 across VERSION, package.json, README.md, CHANGELOG.md, tests/web_bundle.test.mjs, and dist/web/version.json.
+- Added cold-start audio unit test and updated inspector/CSS assertions in tests/web_bundle.test.mjs; verified npm test (21/21 passing) and git diff --check.

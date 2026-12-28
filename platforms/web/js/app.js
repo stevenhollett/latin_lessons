@@ -182,8 +182,17 @@ function syncChrome() {
 
 // --- Word Inspector Popover ---
 const inspectorEl = document.getElementById("word-inspector");
+let inspectorDismissTimer = null;
+
+function clearInspectorDismissTimer() {
+  if (inspectorDismissTimer !== null) {
+    window.clearTimeout(inspectorDismissTimer);
+    inspectorDismissTimer = null;
+  }
+}
 
 function showInspectorPopover() {
+  clearInspectorDismissTimer();
   if (!inspectorEl) return;
   if (typeof inspectorEl.showPopover === "function") {
     try {
@@ -199,6 +208,7 @@ function showInspectorPopover() {
 }
 
 function hideInspectorPopover() {
+  clearInspectorDismissTimer();
   if (!inspectorEl) return;
   if (typeof inspectorEl.hidePopover === "function") {
     try {
@@ -1619,6 +1629,27 @@ function updateSystemSchemeLabel() {
   lbl.textContent = `System default (currently ${dark ? "dark" : "light"})`;
 }
 
+function populateVoiceSelect() {
+  const voiceSelect = document.getElementById("setting-voice");
+  if (!voiceSelect) return;
+  const voices = listAvailableVoices();
+  const autoOpt = el("option", {
+    value: "auto",
+    text: "Auto (Best Latin Phonetics — Italian / Spanish / English)",
+  });
+  voiceSelect.replaceChildren(
+    autoOpt,
+    ...voices.map((v) =>
+      el("option", {
+        value: v.voiceURI || v.name,
+        text: `${v.name} (${v.lang})`,
+      })
+    )
+  );
+  voiceSelect.value = state.preferences.voiceURI || "auto";
+  if (!voiceSelect.value) voiceSelect.value = "auto";
+}
+
 function openSettingsDialog() {
   if (!settingsDialog) return;
   const form = document.getElementById("settings-form");
@@ -1627,25 +1658,7 @@ function openSettingsDialog() {
     if (tradInput) tradInput.checked = true;
     const macInput = document.getElementById("setting-macrons");
     if (macInput) macInput.checked = Boolean(state.preferences.showMacrons);
-    const voiceSelect = document.getElementById("setting-voice");
-    if (voiceSelect) {
-      const voices = listAvailableVoices();
-      const autoOpt = el("option", {
-        value: "auto",
-        text: "Auto (Best Latin Phonetics — Italian / Spanish / English)",
-      });
-      voiceSelect.replaceChildren(
-        autoOpt,
-        ...voices.map((v) =>
-          el("option", {
-            value: v.voiceURI || v.name,
-            text: `${v.name} (${v.lang})`,
-          })
-        )
-      );
-      voiceSelect.value = state.preferences.voiceURI || "auto";
-      if (!voiceSelect.value) voiceSelect.value = "auto";
-    }
+    populateVoiceSelect();
     const scheme = getStoredColorScheme();
     const schemeInput = form.querySelector(`input[name="color-scheme"][value="${scheme}"]`);
     if (schemeInput) schemeInput.checked = true;
@@ -1713,16 +1726,81 @@ function setupEventListeners() {
   });
 
   // Inspector controls
-  document.getElementById("inspector-close")?.addEventListener("click", hideInspectorPopover);
-  inspectorEl?.addEventListener("click", (e) => {
-    if (e.target.closest?.("button:not(#inspector-close):not(:disabled), a, input, select, textarea")) {
-      return;
-    }
+  function hasInspectorTextSelection() {
     const sel = window.getSelection?.();
-    if (sel && !sel.isCollapsed && inspectorEl.contains(sel.anchorNode) && sel.toString().trim()) {
+    if (!sel || sel.isCollapsed || !sel.toString().trim()) return false;
+    return Boolean(
+      (sel.anchorNode && inspectorEl?.contains(sel.anchorNode)) ||
+      (sel.focusNode && inspectorEl?.contains(sel.focusNode))
+    );
+  }
+
+  let inspectorPress = null;
+
+  inspectorEl?.addEventListener("pointerdown", (e) => {
+    clearInspectorDismissTimer();
+    inspectorPress = {
+      x: e.clientX,
+      y: e.clientY,
+      time: Date.now(),
+      pointerType: e.pointerType || "mouse",
+      hadSelection: hasInspectorTextSelection(),
+    };
+  });
+
+  inspectorEl?.addEventListener("dblclick", clearInspectorDismissTimer);
+  document.addEventListener("selectionchange", () => {
+    if (hasInspectorTextSelection()) {
+      clearInspectorDismissTimer();
+    }
+  });
+
+  document.getElementById("inspector-close")?.addEventListener("click", () => {
+    clearInspectorDismissTimer();
+    hideInspectorPopover();
+  });
+
+  inspectorEl?.addEventListener("click", (e) => {
+    if (e.target.closest?.("#inspector-close")) {
+      clearInspectorDismissTimer();
+      hideInspectorPopover();
       return;
     }
-    hideInspectorPopover();
+    if (e.target.closest?.("button:not(:disabled), a, input, select, textarea")) {
+      return;
+    }
+    if (e.detail > 1 || hasInspectorTextSelection()) {
+      clearInspectorDismissTimer();
+      return;
+    }
+
+    if (inspectorPress) {
+      const moved = Math.hypot(e.clientX - inspectorPress.x, e.clientY - inspectorPress.y);
+      const heldMs = Date.now() - inspectorPress.time;
+      const hadSelection = inspectorPress.hadSelection;
+      const pointerType = inspectorPress.pointerType;
+      inspectorPress = null;
+
+      // Drag-select, mobile long-press (>= 260ms), or click clearing a selection: keep open
+      if (moved > 6 || heldMs >= 260 || hadSelection) {
+        return;
+      }
+
+      // Touch single-taps don't use double-click for word selection, so close immediately
+      if (pointerType === "touch") {
+        hideInspectorPopover();
+        return;
+      }
+    }
+
+    // Mouse/pen single-click: short 210ms window so double-clicking a word to copy works natively
+    clearInspectorDismissTimer();
+    inspectorDismissTimer = window.setTimeout(() => {
+      inspectorDismissTimer = null;
+      if (!hasInspectorTextSelection()) {
+        hideInspectorPopover();
+      }
+    }, 210);
   });
   document.getElementById("inspector-listen")?.addEventListener("click", () => {
     if (inspectorWordRaw) speakLatinWord(inspectorWordRaw, state.preferences.tradition, 0.95, state.preferences.voiceURI);
@@ -1760,17 +1838,23 @@ function setupEventListeners() {
   document.getElementById("footer-settings-btn")?.addEventListener("click", openSettingsDialog);
   document.getElementById("app-version")?.addEventListener("click", openChangelogDialog);
 
-  document.getElementById("test-audio-btn")?.addEventListener("click", () => {
+  document.getElementById("test-audio-btn")?.addEventListener("click", async () => {
     const voiceChoice = document.getElementById("setting-voice")?.value || state.preferences.voiceURI;
     const res = speakLatinWord("salvē", state.preferences.tradition, 0.9, voiceChoice);
     const status = document.getElementById("test-audio-status");
+    if (status && res.ready) {
+      status.textContent = "Loading speech voice…";
+    }
+    const finalRes = res.ready ? await res.ready : res;
     if (status) {
       status.textContent =
-        res.method === "speech"
-          ? `Spoke “${res.spokenText}” via ${res.voiceName}`
-          : res.method === "cadence"
+        finalRes.method === "speech"
+          ? `Spoke “${finalRes.spokenText}” via ${finalRes.voiceName}`
+          : finalRes.method === "cadence"
             ? "Played stress-cadence tone (no TTS voice detected)"
-            : "Visual guide only";
+            : finalRes.method === "cancelled"
+              ? ""
+              : "Visual guide only";
     }
   });
 
@@ -1814,8 +1898,11 @@ function setupEventListeners() {
   attachDialogBackdropFallback(settingsDialog);
   attachDialogBackdropFallback(changelogDialog);
 
-  // Keep OS theme & cross-tab color scheme changes live
+  // Keep OS theme, speech voices, & cross-tab color scheme changes live
   window.matchMedia?.("(prefers-color-scheme: dark)").addEventListener?.("change", updateSystemSchemeLabel);
+  window.speechSynthesis?.addEventListener?.("voiceschanged", () => {
+    if (settingsDialog?.open) populateVoiceSelect();
+  });
   window.addEventListener("storage", (ev) => {
     if (ev.key === "latin_color_scheme") {
       applyColorScheme(ev.newValue || "system");

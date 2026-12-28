@@ -6,6 +6,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createAppServer } from "../scripts/serve.mjs";
 import { parseChangelog } from "../common/changelog.js";
+import { speakLatinWord, warmUpSpeechVoices } from "../platforms/web/js/audio.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
@@ -26,7 +27,7 @@ test("version metadata stays synchronized across VERSION, package.json, and dist
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8"));
   const distVer = JSON.parse(fs.readFileSync(path.join(DIST_WEB, "version.json"), "utf8"));
 
-  assert.equal(rootVer, "0.5.0");
+  assert.equal(rootVer, "0.5.1");
   assert.equal(pkg.version, rootVer);
   assert.equal(distVer.version, rootVer);
   assert.equal(fs.existsSync(path.join(DIST_WEB, ".nojekyll")), true, "Missing dist/web/.nojekyll for GitHub Pages");
@@ -72,7 +73,7 @@ test("project obeys $NO_BROWSER_ALERTS, $BUG_REPORTING, Modern Web Guidance, and
   assert.match(indexHtml, /rel="noopener noreferrer"/);
   assert.match(indexHtml, /<meta name="color-scheme" content="light dark">/);
   assert.match(indexHtml, /<dialog[^>]+closedby="any"/);
-  assert.match(indexHtml, /v0\.5\.0/);
+  assert.match(indexHtml, /v0\.5\.1/);
   assert.match(indexHtml, /<button[^>]+id="app-version"[^>]+aria-haspopup="dialog"/);
   assert.match(indexHtml, /<dialog[^>]+id="changelog-dialog"[^>]+closedby="any"/);
   assert.doesNotMatch(indexHtml, /Click\s*(?:<strong>)?any Latin word/i);
@@ -94,21 +95,105 @@ test("CHANGELOG.md stays synced, parsed, and injected without duplicating source
   assert.equal(distChangelog, rootChangelog);
 
   const entries = parseChangelog(rootChangelog);
-  assert.ok(entries.length >= 10, `Expected at least 10 changelog entries, got ${entries.length}`);
-  assert.equal(entries[0].version, "0.5.0");
+  assert.ok(entries.length >= 11, `Expected at least 11 changelog entries, got ${entries.length}`);
+  assert.equal(entries[0].version, "0.5.1");
   for (const entry of entries) {
     assert.ok(entry.items.length > 0, `Changelog entry v${entry.version} has no items`);
   }
 
   const builtChangelogModule = fs.readFileSync(path.join(DIST_WEB, "common", "changelog.js"), "utf8");
   assert.doesNotMatch(builtChangelogModule, /const RAW_CHANGELOG = "__CHANGELOG_MD__"/);
-  assert.match(builtChangelogModule, /0\.5\.0/);
+  assert.match(builtChangelogModule, /0\.5\.1/);
+});
+
+test("audio module warms up voices and waits for cold-start loading instead of playing oscillator beeps", async () => {
+  const prevWindow = globalThis.window;
+  const prevUtterance = globalThis.SpeechSynthesisUtterance;
+  let getVoicesCalls = 0;
+  let audioCtxCreated = 0;
+  const spoken = [];
+  const listeners = new Map();
+  let voices = [];
+
+  class FakeUtterance {
+    constructor(text) {
+      this.text = text;
+      this.lang = "";
+      this.rate = 1;
+      this.voice = null;
+    }
+  }
+
+  globalThis.SpeechSynthesisUtterance = FakeUtterance;
+  globalThis.window = {
+    AudioContext: class {
+      constructor() {
+        audioCtxCreated += 1;
+      }
+    },
+    setTimeout: globalThis.setTimeout,
+    clearTimeout: globalThis.clearTimeout,
+    setInterval: globalThis.setInterval,
+    clearInterval: globalThis.clearInterval,
+    speechSynthesis: {
+      getVoices() {
+        getVoicesCalls += 1;
+        return voices;
+      },
+      cancel() {},
+      speak(utter) {
+        spoken.push(utter);
+      },
+      addEventListener(type, fn) {
+        const set = listeners.get(type) || new Set();
+        set.add(fn);
+        listeners.set(type, set);
+      },
+      removeEventListener(type, fn) {
+        listeners.get(type)?.delete(fn);
+      },
+    },
+  };
+
+  try {
+    warmUpSpeechVoices();
+    assert.equal(getVoicesCalls, 1, "Expected warmUpSpeechVoices() to call getVoices() immediately");
+
+    // Cold-start click while voices are still loading
+    const first = speakLatinWord("salvē", "classical");
+    assert.equal(audioCtxCreated, 0, "Cold-start click must not fall back to oscillator beeps");
+    assert.equal(first.method, "speech");
+    assert.ok(first.ready instanceof Promise);
+
+    // Rapid second click should supersede the first pending cold-start request
+    const second = speakLatinWord("aqua", "classical");
+    assert.equal(audioCtxCreated, 0);
+    assert.ok(second.ready instanceof Promise);
+
+    setTimeout(() => {
+      voices = [{ name: "Test Italian", lang: "it-IT", voiceURI: "it-test" }];
+      for (const fn of listeners.get("voiceschanged") || []) fn();
+    }, 25);
+
+    const [firstRes, secondRes] = await Promise.all([first.ready, second.ready]);
+    assert.equal(firstRes.method, "cancelled");
+    assert.equal(secondRes.method, "speech");
+    assert.equal(secondRes.voiceName, "Test Italian");
+    assert.equal(spoken.length, 1);
+    assert.equal(spoken[0].voice.name, "Test Italian");
+    assert.equal(audioCtxCreated, 0);
+  } finally {
+    if (prevWindow === undefined) delete globalThis.window;
+    else globalThis.window = prevWindow;
+    if (prevUtterance === undefined) delete globalThis.SpeechSynthesisUtterance;
+    else globalThis.SpeechSynthesisUtterance = prevUtterance;
+  }
 });
 
 test("built assets and ES module imports are cache-busted and update reload bypasses HTTP cache", () => {
   const indexHtml = fs.readFileSync(path.join(DIST_WEB, "index.html"), "utf8");
-  assert.match(indexHtml, /href="\.\/styles\/main\.css\?v=0\.5\.0"/);
-  assert.match(indexHtml, /src="\.\/js\/app\.js\?v=0\.5\.0"/);
+  assert.match(indexHtml, /href="\.\/styles\/main\.css\?v=0\.5\.1"/);
+  assert.match(indexHtml, /src="\.\/js\/app\.js\?v=0\.5\.1"/);
   assert.doesNotMatch(indexHtml, /href="\.\/styles\/main\.css"/);
   assert.doesNotMatch(indexHtml, /src="\.\/js\/app\.js"/);
 
@@ -127,12 +212,16 @@ test("built assets and ES module imports are cache-busted and update reload bypa
   }
 
   const builtApp = fs.readFileSync(path.join(DIST_WEB, "js", "app.js"), "utf8");
-  assert.match(builtApp, /from "\.\.\/common\/phonetics\.js\?v=0\.5\.0"/);
-  assert.match(builtApp, /from "\.\/notifications\.js\?v=0\.5\.0"/);
-  assert.match(builtApp, /button:not\(#inspector-close\):not\(:disabled\)/);
+  assert.match(builtApp, /from "\.\.\/common\/phonetics\.js\?v=0\.5\.1"/);
+  assert.match(builtApp, /from "\.\/notifications\.js\?v=0\.5\.1"/);
+  assert.match(builtApp, /hasInspectorTextSelection/);
+  assert.match(builtApp, /clearInspectorDismissTimer/);
+
+  const builtCss = fs.readFileSync(path.join(DIST_WEB, "styles", "main.css"), "utf8");
+  assert.match(builtCss, /cursor:\s*text/);
 
   const builtCurriculum = fs.readFileSync(path.join(DIST_WEB, "common", "curriculum.js"), "utf8");
-  assert.match(builtCurriculum, /from "\.\/lexicon\.js\?v=0\.5\.0"/);
+  assert.match(builtCurriculum, /from "\.\/lexicon\.js\?v=0\.5\.1"/);
 
   const builtNotifications = fs.readFileSync(path.join(DIST_WEB, "js", "notifications.js"), "utf8");
   assert.match(builtNotifications, /cache:\s*"reload"/);
@@ -149,21 +238,21 @@ test("built app serves all key assets cleanly over HTTP on an ephemeral port", a
   try {
     for (const urlPath of [
       "/",
-      "/?v=0.5.0&t=12345",
+      "/?v=0.5.1&t=12345",
       "/version.json",
       "/version.json?t=12345",
       "/CHANGELOG.md",
-      "/js/app.js?v=0.5.0",
-      "/common/phonetics.js?v=0.5.0",
-      "/common/changelog.js?v=0.5.0",
-      "/styles/main.css?v=0.5.0",
+      "/js/app.js?v=0.5.1",
+      "/common/phonetics.js?v=0.5.1",
+      "/common/changelog.js?v=0.5.1",
+      "/styles/main.css?v=0.5.1",
     ]) {
       const res = await fetch(`${baseUrl}${urlPath}`);
       assert.equal(res.status, 200, `Expected 200 for ${urlPath}, got ${res.status}`);
       const body = await res.text();
       assert.ok(body.length > 0, `Empty response for ${urlPath}`);
       if (urlPath.startsWith("/version.json")) {
-        assert.equal(JSON.parse(body).version, "0.5.0");
+        assert.equal(JSON.parse(body).version, "0.5.1");
       }
       if (urlPath.startsWith("/js/app.js")) {
         assert.doesNotMatch(body, /__APP_VERSION__/, "Unreplaced __APP_VERSION__ token in dist/web/js/app.js");

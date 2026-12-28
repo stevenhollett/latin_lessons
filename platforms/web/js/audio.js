@@ -8,6 +8,7 @@
 import { pronounceLatin } from "../../../common/phonetics.js";
 
 let audioCtx = null;
+let activeSpeakRequestId = 0;
 
 export function listAvailableVoices() {
   if (typeof window === "undefined" || !("speechSynthesis" in window)) return [];
@@ -16,6 +17,45 @@ export function listAvailableVoices() {
   } catch {
     return [];
   }
+}
+
+export function warmUpSpeechVoices() {
+  if (typeof window === "undefined" || !("speechSynthesis" in window)) return [];
+  return listAvailableVoices();
+}
+
+function waitForVoices(timeoutMs = 1200) {
+  const existing = listAvailableVoices();
+  if (existing.length > 0) return Promise.resolve(existing);
+  if (typeof window === "undefined" || !("speechSynthesis" in window)) return Promise.resolve([]);
+
+  return new Promise((resolve) => {
+    let done = false;
+    const synth = window.speechSynthesis;
+
+    const finish = (voices) => {
+      if (done) return;
+      done = true;
+      window.clearTimeout(timer);
+      window.clearInterval(poll);
+      synth.removeEventListener?.("voiceschanged", onVoicesChanged);
+      resolve(voices);
+    };
+
+    const onVoicesChanged = () => {
+      const loaded = listAvailableVoices();
+      if (loaded.length > 0) finish(loaded);
+    };
+
+    synth.addEventListener?.("voiceschanged", onVoicesChanged);
+    const poll = window.setInterval(() => {
+      const loaded = listAvailableVoices();
+      if (loaded.length > 0) finish(loaded);
+    }, 40);
+    const timer = window.setTimeout(() => {
+      finish(listAvailableVoices());
+    }, timeoutMs);
+  });
 }
 
 function pickVoice(voices, tradition, preferredVoiceURI = "auto") {
@@ -84,26 +124,64 @@ function playSyllableCadence(phonetic, rate = 0.9) {
   }
 }
 
+function speakWithUtterance(phonetic, chosenVoice, rate) {
+  window.speechSynthesis.cancel();
+  const spokenText = chosenVoice
+    ? selectTextForVoice(chosenVoice.lang, phonetic)
+    : phonetic.tts.en;
+  const utter = new SpeechSynthesisUtterance(spokenText);
+  if (chosenVoice) {
+    utter.voice = chosenVoice;
+    utter.lang = chosenVoice.lang;
+  } else {
+    utter.lang = "en-US";
+  }
+  utter.rate = Math.max(0.55, Math.min(1.2, rate));
+  window.speechSynthesis.speak(utter);
+  return {
+    method: "speech",
+    voiceName: chosenVoice ? chosenVoice.name : "Default system voice",
+    spokenText,
+    phonetic,
+  };
+}
+
 export function speakLatinWord(rawWord, tradition = "classical", rate = 0.92, preferredVoiceURI = "auto") {
+  const requestId = ++activeSpeakRequestId;
   const phonetic = pronounceLatin(rawWord, tradition);
   if (!phonetic.word) return { method: "visual", spokenText: "", phonetic };
 
   if ("speechSynthesis" in window && typeof SpeechSynthesisUtterance === "function") {
     try {
-      const voices = window.speechSynthesis.getVoices();
+      const voices = listAvailableVoices();
       const chosen = pickVoice(voices, tradition, preferredVoiceURI);
       if (chosen) {
-        window.speechSynthesis.cancel();
-        const spokenText = selectTextForVoice(chosen.lang, phonetic);
-        const utter = new SpeechSynthesisUtterance(spokenText);
-        utter.voice = chosen;
-        utter.lang = chosen.lang;
-        utter.rate = Math.max(0.55, Math.min(1.2, rate));
-        window.speechSynthesis.speak(utter);
-        return { method: "speech", voiceName: chosen.name, spokenText, phonetic };
+        return speakWithUtterance(phonetic, chosen, rate);
       }
+
+      // Cold start: OS voices are still enumerating asynchronously.
+      // Wait for voiceschanged rather than falling through to oscillator beeps.
+      const ready = waitForVoices(1200).then((loadedVoices) => {
+        if (requestId !== activeSpeakRequestId) {
+          return { method: "cancelled", spokenText: "", phonetic };
+        }
+        try {
+          const loadedChoice = pickVoice(loadedVoices, tradition, preferredVoiceURI);
+          return speakWithUtterance(phonetic, loadedChoice, rate);
+        } catch {
+          return { method: "visual", spokenText: "", phonetic };
+        }
+      });
+
+      return {
+        method: "speech",
+        voiceName: "Loading voice…",
+        spokenText: phonetic.tts.it,
+        phonetic,
+        ready,
+      };
     } catch {
-      // Fall through to cadence tone
+      // Fall through to cadence tone only if speechSynthesis itself throws
     }
   }
 
@@ -111,9 +189,10 @@ export function speakLatinWord(rawWord, tradition = "classical", rate = 0.92, pr
   return { method: played ? "cadence" : "visual", spokenText: phonetic.tts.it, phonetic };
 }
 
-// Warm up voices list asynchronously where browsers support it
+// Warm up voices list immediately (required by Chromium to kick off OS voice loading)
 if (typeof window !== "undefined" && "speechSynthesis" in window) {
+  warmUpSpeechVoices();
   window.speechSynthesis.addEventListener?.("voiceschanged", () => {
-    window.speechSynthesis.getVoices();
+    warmUpSpeechVoices();
   });
 }
