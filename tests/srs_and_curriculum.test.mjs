@@ -5,6 +5,8 @@ import { getEntryById } from "../common/lexicon.js";
 import {
   CONJUGATION_PARADIGMS,
   DECLENSION_PARADIGMS,
+  GRAMMAR_GUIDES,
+  TENSE_NOTES,
   generateEndingDrill,
 } from "../common/paradigms.js";
 import {
@@ -88,9 +90,23 @@ test("buildLessonSession weaves Spiral Review into Lessons 2 through 8", () => {
   }
 });
 
-test("declension/conjugation paradigms and ending drills produce valid choices", () => {
+test("declension/conjugation paradigms, grammar guides, and ending drills produce valid choices", () => {
   assert.equal(DECLENSION_PARADIGMS.length, 7);
   assert.equal(CONJUGATION_PARADIGMS.length, 5);
+
+  for (const key of ["declensions", "conjugations", "drills"]) {
+    assert.ok(GRAMMAR_GUIDES[key]?.heading?.length > 0, `Missing heading in GRAMMAR_GUIDES.${key}`);
+    assert.ok(GRAMMAR_GUIDES[key]?.summary?.length > 20, `Missing summary in GRAMMAR_GUIDES.${key}`);
+    assert.ok(GRAMMAR_GUIDES[key]?.whenToUse?.length > 20, `Missing whenToUse in GRAMMAR_GUIDES.${key}`);
+  }
+
+  for (const tense of ["present", "imperfect", "future", "perfect"]) {
+    assert.ok(TENSE_NOTES[tense]?.when?.length > 15, `Missing tense note for ${tense}`);
+  }
+
+  for (const conj of CONJUGATION_PARADIGMS) {
+    assert.ok(conj.keyFeature?.length > 15, `Missing keyFeature for ${conj.id}`);
+  }
 
   const drill = generateEndingDrill({ mode: "all", count: 6, rng: () => 0.42 });
   assert.equal(drill.length, 6);

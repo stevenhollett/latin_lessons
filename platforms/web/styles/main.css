@@ -962,6 +962,52 @@ h1 {
   gap: 1rem;
 }
 
+.grammar-guide {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-inline-start: 4px solid var(--accent);
+  border-radius: var(--radius-md);
+  padding: 0.75rem 1rem;
+  box-shadow: var(--shadow-card);
+}
+
+.grammar-guide summary {
+  font-family: var(--font-serif);
+  font-weight: 700;
+  font-size: 1.05rem;
+  color: var(--accent);
+  cursor: pointer;
+  list-style-position: outside;
+  margin-inline-start: 1rem;
+}
+
+.grammar-guide-body {
+  display: grid;
+  gap: 0.55rem;
+  margin-block-start: 0.65rem;
+  font-size: 0.93rem;
+  line-height: 1.55;
+}
+
+.grammar-guide-body p {
+  margin: 0;
+}
+
+.grammar-guide-example {
+  padding-block-start: 0.35rem;
+  border-block-start: 1px dashed var(--border);
+  font-size: 0.9rem;
+}
+
+.tense-note {
+  background: var(--accent-soft);
+  border-inline-start: 4px solid var(--accent);
+  border-radius: var(--radius-sm);
+  padding: 0.7rem 0.95rem;
+  font-size: 0.9rem;
+  margin: 0;
+}
+
 .select-row {
   display: flex;
   flex-wrap: wrap;

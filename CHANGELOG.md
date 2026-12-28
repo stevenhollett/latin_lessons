@@ -2,6 +2,11 @@
 
 All notable changes to **Lingua Latīna** (`latin_lessons`) are documented in this file.
 
+## [0.9.0] - 2026-12-28 — Beginner Explanations in the Grammar Reference
+
+- Added collapsible plain-English guides ("What is a declension?", "What is a conjugation?", and "Why practice ending drills?") at the top of each Grammar tab explaining what each concept is, when and how to use it, and clickable Latin examples.
+- Added per-family `keyFeature` notes for all verb conjugations (1st–4th + *sum*) and a live Tense Guide ("Present", "Imperfect", "Future", "Perfect") plus a Quick Guide to the Four Tenses beneath the conjugation table.
+
 ## [0.8.3] - 2026-12-28 — Reliable Classical Pronunciation & Accent-Free Romance TTS
 
 - Switched Classical Restored auto-voice selection to prefer English TTS voices (native `/w/`, `/h/`, `/j/`, and heavy codas like `oorps`, matching the on-screen Sound Guide without Romance acronym spelling or diacritic-naming errors) while keeping Italian first for Ecclesiastical Latin.

@@ -2,6 +2,55 @@
  * Interactive Latin Declension & Conjugation Reference Paradigms and Ending Drill Generator.
  */
 
+export const GRAMMAR_GUIDES = {
+  declensions: {
+    heading: "What is a declension?",
+    summary:
+      "In English, word order tells you who does what ('The girl sees the friend' vs. 'The friend sees the girl'). In Latin, noun endings do that job instead. Changing a noun's ending to show its role in a sentence (its case) and singular/plural number is called declining—and a declension is simply one of Latin's five noun families that share the same pattern of endings.",
+    whenToUse:
+      "You don't choose which declension a noun uses: every noun permanently belongs to one family. To spot its family, check the second form in its dictionary entry (the genitive singular): -ae = 1st, -ī = 2nd, -is = 3rd, -ūs = 4th, -ēī/-eī = 5th. Then pick the ending from that table that matches the noun's job in your sentence (subject, direct object, 'of', 'to/for', etc.).",
+    exampleLatin: "Puella amīcum videt.",
+    exampleEnglish: "The girl (nom. subject) sees the friend (acc. direct object).",
+  },
+  conjugations: {
+    heading: "What is a conjugation?",
+    summary:
+      "Just as nouns change endings for their role in a sentence, Latin verbs change endings to show who is doing the action (I, you, he/she/it, we, you all, they) and when it happens (tense). That pattern is called conjugating—and a conjugation is one of Latin's four regular verb families (plus irregular verbs like sum, 'to be'). Because the verb ending shows the subject, pronouns like 'I' or 'we' are usually left out.",
+    whenToUse:
+      "Look at the second form in a verb's dictionary entry (the infinitive, 'to ...') to identify its family: -āre = 1st, -ēre = 2nd, -ere = 3rd, -īre = 4th. Then pick the tense you want (Present, Imperfect, Future, or Perfect) and match the personal ending (-ō/-m, -s, -t, -mus, -tis, -nt) to your subject.",
+    exampleLatin: "Amāmus, vidēbāmus, vīdimus.",
+    exampleEnglish: "We love (present), we were seeing (imperfect), we saw (perfect).",
+  },
+  drills: {
+    heading: "Why practice ending drills?",
+    summary:
+      "Reading Latin fluently comes down to recognizing noun cases and verb endings without stopping to check a chart. Each drill asks you to match a grammatical role (like Accusative Singular or Imperfect 'we') to the right Latin form.",
+    whenToUse:
+      "Start with Noun Cases Only or Verb Tenses Only while you're learning a new family, then switch to Mixed (Nouns & Verbs) to build automatic recall across both.",
+    exampleLatin: "",
+    exampleEnglish: "",
+  },
+};
+
+export const TENSE_NOTES = {
+  present: {
+    label: "Present",
+    when: "Action happening right now or generally true ('I love', 'I am loving', 'I do love').",
+  },
+  imperfect: {
+    label: "Imperfect",
+    when: "Ongoing, repeated, or background past action ('I was loving', 'I used to love'). Look for the -bā- tense marker.",
+  },
+  future: {
+    label: "Future",
+    when: "Action that will happen later ('I will love'). 1st/2nd conjugations use -bō/-bi-; 3rd/4th conjugations switch the vowel to -am/-ē-.",
+  },
+  perfect: {
+    label: "Perfect",
+    when: "Completed past action ('I loved', 'I have loved'). Built from the verb's 3rd principal part (e.g., amāvī, vīdī, dūxī) plus -ī, -istī, -it, -imus, -istis, -ērunt.",
+  },
+};
+
 export const CASE_NOTES = [
   {
     name: "Nominative",
@@ -159,6 +208,7 @@ export const CONJUGATION_PARADIGMS = [
     id: "conj-1",
     title: "1st Conjugation (-āre)",
     pattern: "amō, amāre, amāvī — love",
+    keyFeature: "Identified by long -ā- before -re (amāre). The most regular and common verb family in Latin.",
     tenses: {
       present: [
         { person: "1st sg (I)", form: "amō", gloss: "I love" },
@@ -198,6 +248,7 @@ export const CONJUGATION_PARADIGMS = [
     id: "conj-2",
     title: "2nd Conjugation (-ēre)",
     pattern: "videō, vidēre, vīdī — see",
+    keyFeature: "Identified by -eō in the 1st form and long -ē- before -re (vidēre). Keeps that -e- throughout the present and imperfect.",
     tenses: {
       present: [
         { person: "1st sg (I)", form: "videō", gloss: "I see" },
@@ -237,6 +288,7 @@ export const CONJUGATION_PARADIGMS = [
     id: "conj-3",
     title: "3rd Conjugation (-ere)",
     pattern: "dūcō, dūcere, dūxī — lead",
+    keyFeature: "Identified by short -e- before -re (dūcere, no macron). Uses -i-/-u- in the present and -am/-ē- (not -bō) in the future.",
     tenses: {
       present: [
         { person: "1st sg (I)", form: "dūcō", gloss: "I lead" },
@@ -276,6 +328,7 @@ export const CONJUGATION_PARADIGMS = [
     id: "conj-4",
     title: "4th Conjugation (-īre)",
     pattern: "audiō, audīre, audīvī — hear",
+    keyFeature: "Identified by long -ī- before -re (audīre). Keeps -i- across forms (audiunt, audiēbam) and uses -am/-ē- in the future.",
     tenses: {
       present: [
         { person: "1st sg (I)", form: "audiō", gloss: "I hear" },
@@ -315,6 +368,7 @@ export const CONJUGATION_PARADIGMS = [
     id: "conj-sum",
     title: "Irregular Verb: sum (to be)",
     pattern: "sum, esse, fuī — be",
+    keyFeature: "The most frequent verb in Latin—just like English 'am / is / are / was', its stems change across tenses (es-, er-, fu-).",
     tenses: {
       present: [
         { person: "1st sg (I)", form: "sum", gloss: "I am" },

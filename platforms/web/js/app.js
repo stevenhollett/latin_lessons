@@ -17,6 +17,8 @@ import {
   CASE_NOTES,
   CONJUGATION_PARADIGMS,
   DECLENSION_PARADIGMS,
+  GRAMMAR_GUIDES,
+  TENSE_NOTES,
   generateEndingDrill,
 } from "../../../common/paradigms.js";
 import {
@@ -1506,11 +1508,33 @@ function renderGrammarView(root) {
     ]
   );
 
+  function renderGrammarGuideBox(guideSpec) {
+    if (!guideSpec) return null;
+    return el("details", { className: "grammar-guide", open: true }, [
+      el("summary", { text: guideSpec.heading }),
+      el("div", { className: "grammar-guide-body" }, [
+        el("p", { text: guideSpec.summary }),
+        el("p", {}, [
+          el("strong", { text: "When & how to use it: " }),
+          guideSpec.whenToUse,
+        ]),
+        guideSpec.exampleLatin
+          ? el("p", { className: "grammar-guide-example" }, [
+              el("strong", { text: "Example: " }),
+              renderClickablePassage(guideSpec.exampleLatin),
+              guideSpec.exampleEnglish ? document.createTextNode(` — ${guideSpec.exampleEnglish}`) : null,
+            ])
+          : null,
+      ]),
+    ]);
+  }
+
   const declPanel = el(
     "div",
     { role: "tabpanel", "aria-labelledby": "gtab-declensions", hidden: grammarTab !== "declensions" },
     [
       el("div", { className: "tabpanel-inner" }, [
+        renderGrammarGuideBox(GRAMMAR_GUIDES.declensions),
         el("div", { className: "select-row" }, [
           el("label", { for: "decl-select", text: "Declension:" }),
           declSelect,
@@ -1593,11 +1617,13 @@ function renderGrammarView(root) {
     ]
   );
 
+  const activeTenseNote = TENSE_NOTES[selectedTense] ?? TENSE_NOTES.present;
   const conjPanel = el(
     "div",
     { role: "tabpanel", "aria-labelledby": "gtab-conjugations", hidden: grammarTab !== "conjugations" },
     [
       el("div", { className: "tabpanel-inner" }, [
+        renderGrammarGuideBox(GRAMMAR_GUIDES.conjugations),
         el("div", { className: "select-row" }, [
           el("label", { for: "conj-select", text: "Verb Family:" }),
           conjSelect,
@@ -1605,7 +1631,25 @@ function renderGrammarView(root) {
           tenseSelect,
         ]),
         el("p", { className: "muted-small", lang: "la", text: formatLatin(conj.pattern, state.preferences.showMacrons) }),
+        conj.keyFeature ? el("p", { className: "cultural-note", text: conj.keyFeature }) : null,
+        activeTenseNote
+          ? el("p", { className: "tense-note" }, [
+              el("strong", { text: `${activeTenseNote.label} tense — when to use it: ` }),
+              activeTenseNote.when,
+            ])
+          : null,
         conjTable,
+        el("h2", { text: "Quick Guide to the Four Tenses", style: { "font-size": "1.15rem", "margin-top": "0.5rem" } }),
+        el(
+          "div",
+          { className: "highlight-list" },
+          Object.values(TENSE_NOTES).map((t) =>
+            el("div", { className: "highlight-item" }, [
+              el("h3", { text: `${t.label} Tense` }),
+              el("p", { text: t.when }),
+            ])
+          )
+        ),
       ]),
     ]
   );
@@ -1636,6 +1680,7 @@ function renderGrammarView(root) {
   modeSel.addEventListener("change", startNewDrill);
   newDrillBtn.addEventListener("click", startNewDrill);
 
+  drillPanelInner.appendChild(renderGrammarGuideBox(GRAMMAR_GUIDES.drills));
   drillPanelInner.appendChild(
     el("div", { className: "select-row" }, [el("label", { for: "drill-mode", text: "Focus:" }), modeSel, newDrillBtn])
   );

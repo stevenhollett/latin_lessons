@@ -28,7 +28,7 @@ test("version metadata stays synchronized across VERSION, package.json, and dist
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8"));
   const distVer = JSON.parse(fs.readFileSync(path.join(DIST_WEB, "version.json"), "utf8"));
 
-  assert.equal(rootVer, "0.8.3");
+  assert.equal(rootVer, "0.9.0");
   assert.equal(pkg.version, rootVer);
   assert.equal(distVer.version, rootVer);
   assert.equal(fs.existsSync(path.join(DIST_WEB, ".nojekyll")), true, "Missing dist/web/.nojekyll for GitHub Pages");
@@ -76,7 +76,7 @@ test("project obeys $NO_BROWSER_ALERTS, $BUG_REPORTING, Modern Web Guidance, and
   assert.match(indexHtml, /rel="noopener noreferrer"/);
   assert.match(indexHtml, /<meta name="color-scheme" content="light dark">/);
   assert.match(indexHtml, /<dialog[^>]+closedby="any"/);
-  assert.match(indexHtml, /v0\.8\.3/);
+  assert.match(indexHtml, /v0\.9\.0/);
   assert.match(indexHtml, /id="inspector-example-btn"/);
   assert.match(indexHtml, /id="inspector-example-en"/);
   assert.match(indexHtml, /id="clear-progress-btn"/);
@@ -102,15 +102,15 @@ test("CHANGELOG.md stays synced, parsed, and injected without duplicating source
   assert.equal(distChangelog, rootChangelog);
 
   const entries = parseChangelog(rootChangelog);
-  assert.ok(entries.length >= 17, `Expected at least 17 changelog entries, got ${entries.length}`);
-  assert.equal(entries[0].version, "0.8.3");
+  assert.ok(entries.length >= 18, `Expected at least 18 changelog entries, got ${entries.length}`);
+  assert.equal(entries[0].version, "0.9.0");
   for (const entry of entries) {
     assert.ok(entry.items.length > 0, `Changelog entry v${entry.version} has no items`);
   }
 
   const builtChangelogModule = fs.readFileSync(path.join(DIST_WEB, "common", "changelog.js"), "utf8");
   assert.doesNotMatch(builtChangelogModule, /const RAW_CHANGELOG = "__CHANGELOG_MD__"/);
-  assert.match(builtChangelogModule, /0\.8\.3/);
+  assert.match(builtChangelogModule, /0\.9\.0/);
 });
 
 test("storage upgrades legacy v0.6 payloads and round-trips mid-lesson progress across reloads", () => {
@@ -350,8 +350,8 @@ test("audio module warms up voices and waits for cold-start loading instead of p
 
 test("built assets and ES module imports are cache-busted and update reload bypasses HTTP cache", () => {
   const indexHtml = fs.readFileSync(path.join(DIST_WEB, "index.html"), "utf8");
-  assert.match(indexHtml, /href="\.\/styles\/main\.css\?v=0\.8\.3"/);
-  assert.match(indexHtml, /src="\.\/js\/app\.js\?v=0\.8\.3"/);
+  assert.match(indexHtml, /href="\.\/styles\/main\.css\?v=0\.9\.0"/);
+  assert.match(indexHtml, /src="\.\/js\/app\.js\?v=0\.9\.0"/);
   assert.doesNotMatch(indexHtml, /href="\.\/styles\/main\.css"/);
   assert.doesNotMatch(indexHtml, /src="\.\/js\/app\.js"/);
 
@@ -370,8 +370,11 @@ test("built assets and ES module imports are cache-busted and update reload bypa
   }
 
   const builtApp = fs.readFileSync(path.join(DIST_WEB, "js", "app.js"), "utf8");
-  assert.match(builtApp, /from "\.\.\/common\/phonetics\.js\?v=0\.8\.3"/);
-  assert.match(builtApp, /from "\.\/notifications\.js\?v=0\.8\.3"/);
+  assert.match(builtApp, /from "\.\.\/common\/phonetics\.js\?v=0\.9\.0"/);
+  assert.match(builtApp, /from "\.\/notifications\.js\?v=0\.9\.0"/);
+  assert.match(builtApp, /renderGrammarGuideBox/);
+  assert.match(builtApp, /GRAMMAR_GUIDES/);
+  assert.match(builtApp, /TENSE_NOTES/);
   assert.match(builtApp, /hasInspectorTextSelection/);
   assert.match(builtApp, /clearInspectorDismissTimer/);
   assert.match(builtApp, /restoreSessionOnBoot/);
@@ -379,9 +382,11 @@ test("built assets and ES module imports are cache-busted and update reload bypa
 
   const builtCss = fs.readFileSync(path.join(DIST_WEB, "styles", "main.css"), "utf8");
   assert.match(builtCss, /cursor:\s*text/);
+  assert.match(builtCss, /\.grammar-guide/);
+  assert.match(builtCss, /\.tense-note/);
 
   const builtCurriculum = fs.readFileSync(path.join(DIST_WEB, "common", "curriculum.js"), "utf8");
-  assert.match(builtCurriculum, /from "\.\/lexicon\.js\?v=0\.8\.3"/);
+  assert.match(builtCurriculum, /from "\.\/lexicon\.js\?v=0\.9\.0"/);
 
   const builtNotifications = fs.readFileSync(path.join(DIST_WEB, "js", "notifications.js"), "utf8");
   assert.match(builtNotifications, /cache:\s*"reload"/);
@@ -398,22 +403,22 @@ test("built app serves all key assets cleanly over HTTP on an ephemeral port", a
   try {
     for (const urlPath of [
       "/",
-      "/?v=0.8.3&t=12345",
+      "/?v=0.9.0&t=12345",
       "/version.json",
       "/version.json?t=12345",
       "/CHANGELOG.md",
-      "/js/app.js?v=0.8.3",
-      "/js/storage.js?v=0.8.3",
-      "/common/phonetics.js?v=0.8.3",
-      "/common/changelog.js?v=0.8.3",
-      "/styles/main.css?v=0.8.3",
+      "/js/app.js?v=0.9.0",
+      "/js/storage.js?v=0.9.0",
+      "/common/phonetics.js?v=0.9.0",
+      "/common/changelog.js?v=0.9.0",
+      "/styles/main.css?v=0.9.0",
     ]) {
       const res = await fetch(`${baseUrl}${urlPath}`);
       assert.equal(res.status, 200, `Expected 200 for ${urlPath}, got ${res.status}`);
       const body = await res.text();
       assert.ok(body.length > 0, `Empty response for ${urlPath}`);
       if (urlPath.startsWith("/version.json")) {
-        assert.equal(JSON.parse(body).version, "0.8.3");
+        assert.equal(JSON.parse(body).version, "0.9.0");
       }
       if (urlPath.startsWith("/js/app.js")) {
         assert.doesNotMatch(body, /__APP_VERSION__/, "Unreplaced __APP_VERSION__ token in dist/web/js/app.js");

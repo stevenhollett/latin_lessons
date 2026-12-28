@@ -228,3 +228,14 @@ Actions and verification:
 - Audited all 861 unique corpus words against Windows SAPI phonemes and added clean EN_TTS_OVERRIDES eliminating all 5 English acronym collisions (ad -> odd, is -> is, id -> ihd, ibi -> ibbee, nōs -> nohs) and vowel traps (ab, vōs, vōx, ubi, mihi, tibi, ea/eum/eam/eō, tuus/suus, duo, liber, iter, pater, vir, niger, videō, habeō, timeō, maneō, doceō, laetus, saepe, male, sōl, mōns, pōns, fōns, euge); re-verified 0/861 acronyms in SAPI.
 - Bumped version from 0.8.2 to 0.8.3 across VERSION, package.json, README.md, CHANGELOG.md, tests/web_bundle.test.mjs, and dist/web/version.json; updated Settings auto-voice label in platforms/web/js/app.js.
 - Verified npm test (24/24 passing) and git diff --check.
+
+[2026-12-28] Session — Add beginner-friendly explanations to the Grammar Reference tabs (v0.9.0)
+Prompt:
+- "In The Grammar section: We need explanations of certain things. I have no idea what a declension is. There should be some description of when you would use it and why, along with the conjugations, etc."
+
+Actions and verification:
+- Added GRAMMAR_GUIDES (declensions, conjugations, drills), TENSE_NOTES (present, imperfect, future, perfect), and per-family keyFeature notes on all 5 CONJUGATION_PARADIGMS entries in common/paradigms.js.
+- Rendered collapsible <details class="grammar-guide" open> intro boxes (What it is, When & how to use it, clickable Latin examples) at the top of Declensions, Conjugations, and Ending Drills in platforms/web/js/app.js, plus live verb-family keyFeature, active tense explanation, and a Quick Guide to the Four Tenses in Conjugations.
+- Added .grammar-guide and .tense-note styles in platforms/web/styles/main.css matching light and dark themes.
+- Bumped version from 0.8.3 to 0.9.0 across VERSION, package.json, README.md, CHANGELOG.md, tests/web_bundle.test.mjs, and dist/web/version.json.
+- Added grammar guide, tense note, and conjugation keyFeature assertions in tests/srs_and_curriculum.test.mjs and bundle assertions in tests/web_bundle.test.mjs; verified npm test (24/24 passing) and git diff --check.
