@@ -1912,7 +1912,7 @@ function populateVoiceSelect() {
   const voices = listAvailableVoices();
   const autoOpt = el("option", {
     value: "auto",
-    text: "Auto (Studio Latin Audio — Nicola + Natural Fallback)",
+    text: "Auto (Studio Latin Audio — Charon + Natural Fallback)",
   });
   voiceSelect.replaceChildren(
     autoOpt,

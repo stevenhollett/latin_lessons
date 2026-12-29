@@ -2,6 +2,13 @@
 
 All notable changes to **Lingua Latīna** (`latin_lessons`) are documented in this file.
 
+## [0.11.0] - 2026-12-29 — Studio Latin Audio Upgrade (Gemini 3.8 Flash-Lite TTS)
+
+- Replaced the local Kokoro-82M audio clips with high-bitrate studio MP3 clips (~96–112 kbps, silence-trimmed) generated via **Gemini 3.8 Flash-Lite TTS (`gemini-3.8-flash-lite-tts`, single voice `Charon`)** covering 100% of all 914 unique Classical Latin words plus 765 Ecclesiastical words (1,679 studio clips total).
+- Added sequential studio word-clip playback for multi-word example phrases in `platforms/web/js/audio.js` (with natural punctuation pauses) so every Classical example phrase also plays in the exact same `Charon` studio voice without misaligned phrase splits.
+- Eliminated Kokoro artifacts (muffled compression and phantom leading consonants on vowel-initial words like `ita`) and verified crisp Classical (`/w/`, hard `/k/`/`/ɡ/`, pure vowels) and Vatican Ecclesiastical (`/v/`, `/tʃ/`, `/dʒ/`) pronunciation.
+- Added `.env*` to `.gitignore` and updated `scripts/generate_audio.py` for reproducible one-time studio generation with zero runtime API keys required in the deployed app.
+
 ## [0.10.0] - 2026-12-28 — Pre-Generated Studio Latin Audio Pack (Kokoro-82M Neural IPA)
 
 - Generated a complete pre-rendered MP3 audio pack (`common/audio/`) for all Latin vocabulary words, paradigm forms, story lines, and example phrases in both Classical Restored and Ecclesiastical traditions using a single consistent Kokoro-82M neural voice (`im_nicola`) driven directly by exact Latin IPA (`[wˈeːniː]`, `[pˈʊɛr]`, `[ʊrps]`, `[pʊˈɛlla]`, `[kˈajsar]`, `[rˈoːma ʊrps ɛst.]`).

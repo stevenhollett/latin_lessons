@@ -35,7 +35,7 @@ test("version metadata stays synchronized across VERSION, package.json, and dist
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8"));
   const distVer = JSON.parse(fs.readFileSync(path.join(DIST_WEB, "version.json"), "utf8"));
 
-  assert.equal(rootVer, "0.10.0");
+  assert.equal(rootVer, "0.11.0");
   assert.equal(pkg.version, rootVer);
   assert.equal(distVer.version, rootVer);
   assert.equal(fs.existsSync(path.join(DIST_WEB, ".nojekyll")), true, "Missing dist/web/.nojekyll for GitHub Pages");
@@ -83,7 +83,7 @@ test("project obeys $NO_BROWSER_ALERTS, $BUG_REPORTING, Modern Web Guidance, and
   assert.match(indexHtml, /rel="noopener noreferrer"/);
   assert.match(indexHtml, /<meta name="color-scheme" content="light dark">/);
   assert.match(indexHtml, /<dialog[^>]+closedby="any"/);
-  assert.match(indexHtml, /v0\.10\.0/);
+  assert.match(indexHtml, /v0\.11\.0/);
   assert.match(indexHtml, /id="inspector-example-btn"/);
   assert.match(indexHtml, /id="inspector-example-en"/);
   assert.match(indexHtml, /id="clear-progress-btn"/);
@@ -109,15 +109,15 @@ test("CHANGELOG.md stays synced, parsed, and injected without duplicating source
   assert.equal(distChangelog, rootChangelog);
 
   const entries = parseChangelog(rootChangelog);
-  assert.ok(entries.length >= 20, `Expected at least 20 changelog entries, got ${entries.length}`);
-  assert.equal(entries[0].version, "0.10.0");
+  assert.ok(entries.length >= 21, `Expected at least 21 changelog entries, got ${entries.length}`);
+  assert.equal(entries[0].version, "0.11.0");
   for (const entry of entries) {
     assert.ok(entry.items.length > 0, `Changelog entry v${entry.version} has no items`);
   }
 
   const builtChangelogModule = fs.readFileSync(path.join(DIST_WEB, "common", "changelog.js"), "utf8");
   assert.doesNotMatch(builtChangelogModule, /const RAW_CHANGELOG = "__CHANGELOG_MD__"/);
-  assert.match(builtChangelogModule, /0\.10\.0/);
+  assert.match(builtChangelogModule, /0\.11\.0/);
 });
 
 test("storage upgrades legacy v0.6 payloads and round-trips mid-lesson progress across reloads", () => {
@@ -399,10 +399,17 @@ test("audio module warms up voices and waits for cold-start loading instead of p
     assert.equal(studioEc.method, "studio");
     assert.match(studioEc.clipUrl, /ec-veni\.mp3$/);
 
-    // Full phrase clip playback
+    // Full phrase clip playback (and sequential studio word playback when phrase clip is absent)
     const studioPhrase = speakLatinPhrase("Rōma urbs est.", "classical", 0.9, "auto");
     assert.equal(studioPhrase.method, "studio");
     assert.match(studioPhrase.clipUrl, /cl-roma\.mp3$/);
+
+    const studioSeqPhrase = speakLatinPhrase("vēnī, urbs!", "classical", 0.9, "auto");
+    assert.equal(studioSeqPhrase.method, "studio");
+    assert.equal(studioSeqPhrase.clipUrls.length, 2);
+    assert.match(studioSeqPhrase.clipUrls[0], /cl-veni\.mp3$/);
+    assert.match(studioSeqPhrase.clipUrls[1], /cl-urbs\.mp3$/);
+    await studioSeqPhrase.ready;
 
     // Unlisted custom word falls back cleanly to single natural browser voice
     const customFallback = speakLatinWord("quadraginta", "classical", 0.92, "auto");
@@ -424,8 +431,8 @@ test("audio module warms up voices and waits for cold-start loading instead of p
 
 test("built assets and ES module imports are cache-busted and update reload bypasses HTTP cache", () => {
   const indexHtml = fs.readFileSync(path.join(DIST_WEB, "index.html"), "utf8");
-  assert.match(indexHtml, /href="\.\/styles\/main\.css\?v=0\.10\.0"/);
-  assert.match(indexHtml, /src="\.\/js\/app\.js\?v=0\.10\.0"/);
+  assert.match(indexHtml, /href="\.\/styles\/main\.css\?v=0\.11\.0"/);
+  assert.match(indexHtml, /src="\.\/js\/app\.js\?v=0\.11\.0"/);
   assert.doesNotMatch(indexHtml, /href="\.\/styles\/main\.css"/);
   assert.doesNotMatch(indexHtml, /src="\.\/js\/app\.js"/);
 
@@ -444,8 +451,8 @@ test("built assets and ES module imports are cache-busted and update reload bypa
   }
 
   const builtApp = fs.readFileSync(path.join(DIST_WEB, "js", "app.js"), "utf8");
-  assert.match(builtApp, /from "\.\.\/common\/phonetics\.js\?v=0\.10\.0"/);
-  assert.match(builtApp, /from "\.\/notifications\.js\?v=0\.10\.0"/);
+  assert.match(builtApp, /from "\.\.\/common\/phonetics\.js\?v=0\.11\.0"/);
+  assert.match(builtApp, /from "\.\/notifications\.js\?v=0\.11\.0"/);
   assert.match(builtApp, /renderGrammarGuideBox/);
   assert.match(builtApp, /GRAMMAR_GUIDES/);
   assert.match(builtApp, /TENSE_NOTES/);
@@ -460,7 +467,7 @@ test("built assets and ES module imports are cache-busted and update reload bypa
   assert.match(builtCss, /\.tense-note/);
 
   const builtCurriculum = fs.readFileSync(path.join(DIST_WEB, "common", "curriculum.js"), "utf8");
-  assert.match(builtCurriculum, /from "\.\/lexicon\.js\?v=0\.10\.0"/);
+  assert.match(builtCurriculum, /from "\.\/lexicon\.js\?v=0\.11\.0"/);
 
   const builtNotifications = fs.readFileSync(path.join(DIST_WEB, "js", "notifications.js"), "utf8");
   assert.match(builtNotifications, /cache:\s*"reload"/);
@@ -472,10 +479,11 @@ test("studio Latin audio manifest and MP3 clips are bundled and served cleanly o
   const manifestPath = path.join(DIST_WEB, "common", "audio", "manifest.json");
   assert.equal(fs.existsSync(manifestPath), true, "Missing dist/web/common/audio/manifest.json");
   const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
-  assert.equal(manifest.voice, "im_nicola");
+  assert.equal(manifest.voice, "Charon");
+  assert.equal(manifest.model, "gemini-3.8-flash-lite-tts");
   assert.ok(manifest.clipCount >= 1000, `Expected >= 1000 studio audio clips, got ${manifest.clipCount}`);
 
-  for (const word of ["vēnī", "urbs", "puer", "puella", "caesar", "salvē", "valē", "rōma urbs est."]) {
+  for (const word of ["ita", "vēnī", "urbs", "puer", "puella", "caesar", "salvē", "valē", "amīcus", "rēgīna"]) {
     for (const mode of ["classical", "ecclesiastical"]) {
       const clip = lookupStudioClip(manifest, word, mode);
       assert.ok(clip, `Missing ${mode} studio clip for '${word}'`);
@@ -494,17 +502,17 @@ test("studio Latin audio manifest and MP3 clips are bundled and served cleanly o
   try {
     for (const urlPath of [
       "/",
-      "/?v=0.10.0&t=12345",
+      "/?v=0.11.0&t=12345",
       "/version.json",
       "/version.json?t=12345",
       "/CHANGELOG.md",
-      "/js/app.js?v=0.10.0",
-      "/js/storage.js?v=0.10.0",
-      "/common/phonetics.js?v=0.10.0",
-      "/common/changelog.js?v=0.10.0",
-      "/common/audio/manifest.json?v=0.10.0",
+      "/js/app.js?v=0.11.0",
+      "/js/storage.js?v=0.11.0",
+      "/common/phonetics.js?v=0.11.0",
+      "/common/changelog.js?v=0.11.0",
+      "/common/audio/manifest.json?v=0.11.0",
       `/common/audio/clips/${veniFile}`,
-      "/styles/main.css?v=0.10.0",
+      "/styles/main.css?v=0.11.0",
     ]) {
       const res = await fetch(`${baseUrl}${urlPath}`);
       assert.equal(res.status, 200, `Expected 200 for ${urlPath}, got ${res.status}`);
@@ -517,7 +525,7 @@ test("studio Latin audio manifest and MP3 clips are bundled and served cleanly o
       const body = await res.text();
       assert.ok(body.length > 0, `Empty response for ${urlPath}`);
       if (urlPath.startsWith("/version.json")) {
-        assert.equal(JSON.parse(body).version, "0.10.0");
+        assert.equal(JSON.parse(body).version, "0.11.0");
       }
       if (urlPath.startsWith("/js/app.js")) {
         assert.doesNotMatch(body, /__APP_VERSION__/, "Unreplaced __APP_VERSION__ token in dist/web/js/app.js");

@@ -6,7 +6,7 @@
  * and a Web Audio syllable-stress cadence cue when no voices exist.
  */
 
-import { pronounceLatin, pronounceLatinPhrase, stripMacrons } from "../../../common/phonetics.js";
+import { pronounceLatin, pronounceLatinPhrase, stripMacrons, tokenizeLatinPassage } from "../../../common/phonetics.js";
 
 const AUDIO_ASSET_VERSION = "__APP_VERSION__";
 const STUDIO_AUDIO_BASE = new URL("../../../common/audio/", import.meta.url);
@@ -322,6 +322,83 @@ function speakWithBrowserFallback(phonetic, tradition, rate, preferredVoiceURI, 
   return { method: played ? "cadence" : "visual", spokenText: phonetic.tts.en, phonetic };
 }
 
+function playStudioClipSequence(steps, rawLabel, phonetic, tradition, rate, preferredVoiceURI, requestId) {
+  stopActivePlayback();
+  const AudioCtor = window.Audio || globalThis.Audio;
+  const playbackRate = rate < 0.8 ? 0.72 : 1.0;
+  const voiceLabel = steps[0]?.clip?.voiceLabel || "Charon (Studio Latin)";
+
+  const runSequence = async () => {
+    for (let i = 0; i < steps.length; i += 1) {
+      if (requestId !== activeSpeakRequestId) {
+        return { method: "cancelled", spokenText: "", phonetic };
+      }
+      const { clip, pauseAfterMs } = steps[i];
+      const audio = new AudioCtor(clip.url);
+      audio.playbackRate = playbackRate;
+      if ("preservesPitch" in audio) audio.preservesPitch = true;
+      activeAudioEl = audio;
+
+      await new Promise((resolve, reject) => {
+        audio.addEventListener?.("ended", resolve, { once: true });
+        audio.addEventListener?.("error", reject, { once: true });
+        const pr = audio.play();
+        if (pr && typeof pr.then === "function") {
+          pr.then(() => {
+            if (typeof audio.addEventListener !== "function") resolve();
+          }, reject);
+        } else if (typeof audio.addEventListener !== "function") {
+          resolve();
+        }
+      });
+
+      if (i + 1 < steps.length && pauseAfterMs > 0) {
+        await new Promise((resolve) => window.setTimeout(resolve, pauseAfterMs));
+      }
+    }
+    return {
+      method: "studio",
+      voiceName: voiceLabel,
+      spokenText: rawLabel,
+      clipUrls: steps.map((s) => s.clip.url),
+      phonetic,
+    };
+  };
+
+  const ready = runSequence().catch(() => {
+    if (requestId !== activeSpeakRequestId) {
+      return { method: "cancelled", spokenText: "", phonetic };
+    }
+    return speakWithBrowserFallback(phonetic, tradition, rate, preferredVoiceURI, requestId);
+  });
+
+  return {
+    method: "studio",
+    voiceName: voiceLabel,
+    spokenText: rawLabel,
+    clipUrl: steps[0]?.clip?.url,
+    clipUrls: steps.map((s) => s.clip.url),
+    phonetic,
+    ready,
+  };
+}
+
+function buildPhraseStudioSequence(manifest, rawPhrase, tradition) {
+  if (!manifest) return null;
+  const tokens = tokenizeLatinPassage(String(rawPhrase ?? "").trim());
+  const steps = [];
+  for (let i = 0; i < tokens.length; i += 1) {
+    const tok = tokens[i];
+    if (tok.type !== "word") continue;
+    const clip = lookupStudioClip(manifest, tok.value, tradition);
+    if (!clip) return null;
+    const nextText = tokens[i + 1]?.type === "text" ? tokens[i + 1].value : "";
+    const pauseAfterMs = /[.!?]/.test(nextText) ? 280 : /[,;:]/.test(nextText) ? 170 : 65;
+    steps.push({ clip, pauseAfterMs });
+  }
+  return steps.length > 0 ? steps : null;
+}
+
 function playStudioAudioClip(clip, rawLabel, phonetic, tradition, rate, preferredVoiceURI, requestId) {
   stopActivePlayback();
   const AudioCtor = window.Audio || globalThis.Audio;
@@ -368,32 +445,59 @@ function playStudioAudioClip(clip, rawLabel, phonetic, tradition, rate, preferre
   };
 }
 
-function speakPhoneticPayload(rawText, phonetic, hasContent, tradition, rate, preferredVoiceURI) {
+function tryPlayFromManifest(manifest, rawText, phonetic, isPhrase, tradition, rate, preferredVoiceURI, requestId) {
+  const fallbackWord = phonetic.word || "";
+  const clip = lookupStudioClip(manifest, rawText, tradition, fallbackWord);
+  if (clip) {
+    return playStudioAudioClip(clip, rawText.trim(), phonetic, tradition, rate, preferredVoiceURI, requestId);
+  }
+  if (isPhrase) {
+    const seq = buildPhraseStudioSequence(manifest, rawText, tradition);
+    if (seq) {
+      return playStudioClipSequence(seq, rawText.trim(), phonetic, tradition, rate, preferredVoiceURI, requestId);
+    }
+  }
+  return null;
+}
+
+function speakPhoneticPayload(rawText, phonetic, hasContent, tradition, rate, preferredVoiceURI, isPhrase = false) {
   const requestId = ++activeSpeakRequestId;
   if (!hasContent) return { method: "visual", spokenText: "", phonetic };
 
   const wantsStudio = (!preferredVoiceURI || preferredVoiceURI === "auto") && typeof window !== "undefined";
   const hasAudioElement = wantsStudio && typeof (window.Audio || globalThis.Audio) === "function";
-  const fallbackWord = phonetic.word || "";
 
   if (hasAudioElement) {
     // Fast synchronous path once manifest is loaded (preserves iOS/Safari user-gesture audio unlock)
     if (studioManifest) {
-      const clip = lookupStudioClip(studioManifest, rawText, tradition, fallbackWord);
-      if (clip) {
-        return playStudioAudioClip(clip, rawText.trim(), phonetic, tradition, rate, preferredVoiceURI, requestId);
-      }
+      const played = tryPlayFromManifest(
+        studioManifest,
+        rawText,
+        phonetic,
+        isPhrase,
+        tradition,
+        rate,
+        preferredVoiceURI,
+        requestId
+      );
+      if (played) return played;
     } else if (typeof fetch === "function") {
       // Cold-start first click while manifest is still fetching
       const ready = loadStudioAudioManifest().then((loaded) => {
         if (requestId !== activeSpeakRequestId) {
           return { method: "cancelled", spokenText: "", phonetic };
         }
-        const clip = lookupStudioClip(loaded, rawText, tradition, fallbackWord);
-        if (clip) {
-          const played = playStudioAudioClip(clip, rawText.trim(), phonetic, tradition, rate, preferredVoiceURI, requestId);
-          return played.ready ? played.ready : played;
-        }
+        const played = tryPlayFromManifest(
+          loaded,
+          rawText,
+          phonetic,
+          isPhrase,
+          tradition,
+          rate,
+          preferredVoiceURI,
+          requestId
+        );
+        if (played) return played.ready ? played.ready : played;
         const fallback = speakWithBrowserFallback(phonetic, tradition, rate, preferredVoiceURI, requestId);
         return fallback.ready ? fallback.ready : fallback;
       });
@@ -412,12 +516,28 @@ function speakPhoneticPayload(rawText, phonetic, hasContent, tradition, rate, pr
 
 export function speakLatinWord(rawWord, tradition = "classical", rate = 0.92, preferredVoiceURI = "auto") {
   const phonetic = pronounceLatin(rawWord, tradition);
-  return speakPhoneticPayload(String(rawWord ?? ""), phonetic, Boolean(phonetic.word), tradition, rate, preferredVoiceURI);
+  return speakPhoneticPayload(
+    String(rawWord ?? ""),
+    phonetic,
+    Boolean(phonetic.word),
+    tradition,
+    rate,
+    preferredVoiceURI,
+    false
+  );
 }
 
 export function speakLatinPhrase(rawPhrase, tradition = "classical", rate = 0.9, preferredVoiceURI = "auto") {
   const phonetic = pronounceLatinPhrase(rawPhrase, tradition);
-  return speakPhoneticPayload(String(rawPhrase ?? ""), phonetic, phonetic.wordCount > 0, tradition, rate, preferredVoiceURI);
+  return speakPhoneticPayload(
+    String(rawPhrase ?? ""),
+    phonetic,
+    phonetic.wordCount > 0,
+    tradition,
+    rate,
+    preferredVoiceURI,
+    true
+  );
 }
 
 // Warm up studio audio manifest and OS voices immediately on boot

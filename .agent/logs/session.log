@@ -263,3 +263,15 @@ Actions and verification:
 - Updated platforms/web/js/audio.js to load common/audio/manifest.json and play studio MP3 clips natively in Auto mode (with 0.72x pitch-preserved slow playback and macron-stripped key fallback), falling back cleanly to the single natural browser TTS voice for unlisted custom Translator inputs or manual voice overrides.
 - Updated scripts/serve.mjs (.mp3/.ogg MIME types), platforms/web/js/app.js (Settings auto-voice label and Test Audio studio status), VERSION/package.json/README.md/CHANGELOG.md (bumped 0.9.1 -> 0.10.0), and tests/web_bundle.test.mjs (studio audio playback, manifest integrity, and MP3 HTTP serving tests).
 - Verified npm test (24/24 passing) and git diff --check.
+
+[2026-12-29] Session — Upgrade studio Latin audio pack to Gemini 3.8 Flash-Lite TTS (Charon) with sequential phrase playback (v0.11.0)
+Prompt:
+- "I'm not happy with the quality of these audio clips, and the pronunciation is still wrong" -> User selected Option 1 (one-time cloud neural generation) and provided a Gemini API key for one-time clip generation.
+
+Actions and verification:
+- Audited local Kokoro-82M clips directly and confirmed muffled compression and phantom leading consonants (e.g., "ita" rendered as "nita").
+- Verified the provided Gemini API key against Gemini 3.8 Flash / Flash-Lite TTS (gemini-3.8-flash-lite-tts, voice: Charon) and tuned Classical (w for /w/, k before front vowels for hard /k/, macrons preserved) and Ecclesiastical (unmacroned Italianate style) prompts; directly listened to 15+ clips confirming crisp, artifact-free studio pronunciation across ita, vēnī, valē, salvē, urbs, puer, puella, Caesar, amīcus, fēmina, grātiās, magnus, rēgīna, and vīcī.
+- Rewrote scripts/generate_audio.py for batched <long pause> synthesis with verified silence splitting and high-bitrate (~96-112 kbps) silence-trimmed MP3 output, generating 1,679 verified studio word clips (914/914 = 100% of Classical words + 785 Ecclesiastical entries; 12.13 MB total) and pruning all old Kokoro clips plus misaligned multi-sentence phrase batches.
+- Updated platforms/web/js/audio.js with sequential studio word-clip playback (playStudioClipSequence / buildPhraseStudioSequence) so multi-word example phrases also play seamlessly in the single studio Charon voice with natural punctuation pauses.
+- Added .env* to .gitignore (zero API keys stored in repo or runtime app), updated Settings auto-voice label in platforms/web/js/app.js, bumped version from 0.10.0 to 0.11.0 across VERSION, package.json, README.md, and CHANGELOG.md, and expanded tests/web_bundle.test.mjs.
+- Verified npm test (24/24 passing) and git diff --check.
